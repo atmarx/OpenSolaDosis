@@ -1,0 +1,13 @@
+{
+  "id": "gate-fail-attestation",
+  "protocolRef": "grape-juice-oral@1.0.0",
+  "description": "Attestation gate given wrong text ('GRAPEFRUIT' instead of 'GRAPE'). Proves the attestation blocker prevents calculation.",
+  "gates": {
+    "noDragonPossession": true,
+    "matchesOrder": "GRAPEFRUIT"
+  },
+  "inputs": {},
+  "expect": {
+    "gateFailures": ["matchesOrder"]
+  }
+}

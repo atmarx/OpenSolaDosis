@@ -1,0 +1,22 @@
+{
+  "id": "no-breakfast-room-temp",
+  "protocolRef": "grape-juice-oral@1.0.0",
+  "description": "Proves the conditional branch: no breakfast → room_temp serving temperature.",
+  "gates": {
+    "noDragonPossession": true,
+    "matchesOrder": "GRAPE"
+  },
+  "inputs": {
+    "weight": { "value": 50, "unit": "kg" },
+    "hadBreakfast": { "value": false },
+    "sweetnessPreference": { "value": "low" }
+  },
+  "expect": {
+    "outputs": {
+      "totalMl": 200.0,
+      "temperature": "room_temp"
+    },
+    "warnings": [],
+    "hardStops": []
+  }
+}

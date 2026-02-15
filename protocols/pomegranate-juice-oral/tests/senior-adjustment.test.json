@@ -1,0 +1,29 @@
+{
+  "id": "senior-adjustment",
+  "protocolRef": "pomegranate-juice-oral@1.0.0",
+  "description": "60 kg, age 70, 2 servings, low sweetness. Base: 210, no syrup, total: 210, per serving: 105, SENIOR → 105 × 0.8 = 84. Rounded to 0.5: 84.0. Under all thresholds.",
+  "gates": {
+    "noDragonPossession": true,
+    "ageCheck": 70,
+    "matchesOrder": "POMEGRANATE"
+  },
+  "inputs": {
+    "weight": { "value": 60, "unit": "kg" },
+    "age": { "value": 70 },
+    "servingCount": { "value": 2 },
+    "sweetnessPreference": { "value": "low" }
+  },
+  "expect": {
+    "outputs": {
+      "syrupMl": 0,
+      "totalMl": 210,
+      "adjustedServingMl": 84.0
+    },
+    "intermediates": {
+      "totalBaseMl": 210,
+      "perServingMl": 105
+    },
+    "warnings": [],
+    "hardStops": []
+  }
+}

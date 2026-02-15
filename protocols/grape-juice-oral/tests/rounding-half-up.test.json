@@ -1,0 +1,22 @@
+{
+  "id": "rounding-half-up",
+  "protocolRef": "grape-juice-oral@1.0.0",
+  "description": "33.33 kg produces 133.32 mL. Tests that decimal arithmetic handles IEEE 754-tricky values correctly and rounds to 1 decimal place via halfUp.",
+  "gates": {
+    "noDragonPossession": true,
+    "matchesOrder": "GRAPE"
+  },
+  "inputs": {
+    "weight": { "value": 33.33, "unit": "kg" },
+    "hadBreakfast": { "value": true },
+    "sweetnessPreference": { "value": "low" }
+  },
+  "expect": {
+    "outputs": {
+      "totalMl": 133.3,
+      "temperature": "chilled"
+    },
+    "warnings": [],
+    "hardStops": []
+  }
+}

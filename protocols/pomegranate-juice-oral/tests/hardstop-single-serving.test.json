@@ -1,0 +1,25 @@
+{
+  "id": "hardstop-single-serving",
+  "protocolRef": "pomegranate-juice-oral@1.0.0",
+  "description": "100 kg, age 25, 1 serving, high sweetness. Base: 350, syrup: 50, total: 400, per serving: 400, not senior → 400. Exceeds both warning (150) and hard stop (200).",
+  "gates": {
+    "noDragonPossession": true,
+    "ageCheck": 25,
+    "matchesOrder": "POMEGRANATE"
+  },
+  "inputs": {
+    "weight": { "value": 100, "unit": "kg" },
+    "age": { "value": 25 },
+    "servingCount": { "value": 1 },
+    "sweetnessPreference": { "value": "high" }
+  },
+  "expect": {
+    "outputs": {
+      "syrupMl": 50,
+      "totalMl": 400,
+      "adjustedServingMl": 400.0
+    },
+    "warnings": ["perServingWarning"],
+    "hardStops": ["maxPerServing"]
+  }
+}

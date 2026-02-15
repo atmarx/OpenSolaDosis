@@ -1,0 +1,315 @@
+/* ─── Shared Form Elements ───────────────────────────────── */
+
+.fieldGroup {
+  margin-bottom: var(--space-lg);
+}
+
+.label {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--color-text);
+  margin-bottom: var(--space-xs);
+  letter-spacing: 0.01em;
+}
+
+.helpText {
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+  margin-top: var(--space-xs);
+  line-height: 1.4;
+}
+
+.input {
+  width: 100%;
+  padding: var(--space-sm) var(--space-md);
+  background: var(--color-input-bg);
+  border: 1px solid var(--color-input-border);
+  border-radius: var(--radius-sm);
+  color: var(--color-text);
+  font-family: var(--font-body);
+  font-size: 0.9375rem;
+  transition: border-color var(--duration-fast) var(--ease-out),
+              box-shadow var(--duration-fast) var(--ease-out);
+}
+
+.input:focus {
+  outline: none;
+  border-color: var(--color-input-focus);
+  box-shadow: 0 0 0 3px var(--color-accent-soft);
+}
+
+.input::placeholder {
+  color: var(--color-text-muted);
+}
+
+.inputRow {
+  display: flex;
+  gap: var(--space-sm);
+}
+
+.inputRow .input {
+  flex: 1;
+}
+
+.unitSelect {
+  width: auto;
+  min-width: 72px;
+  padding: var(--space-sm) var(--space-sm);
+  background: var(--color-input-bg);
+  border: 1px solid var(--color-input-border);
+  border-radius: var(--radius-sm);
+  color: var(--color-text);
+  font-family: var(--font-body);
+  font-size: 0.875rem;
+  cursor: pointer;
+  transition: border-color var(--duration-fast);
+}
+
+.unitSelect:focus {
+  outline: none;
+  border-color: var(--color-input-focus);
+  box-shadow: 0 0 0 3px var(--color-accent-soft);
+}
+
+.select {
+  composes: input;
+  cursor: pointer;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%236b7280' d='M2 4l4 4 4-4'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  padding-right: 32px;
+}
+
+.checkbox {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  cursor: pointer;
+  font-family: var(--font-body);
+  font-size: 0.9375rem;
+  color: var(--color-text);
+  user-select: none;
+}
+
+.checkboxInput {
+  width: 20px;
+  height: 20px;
+  border: 1.5px solid var(--color-input-border);
+  border-radius: 4px;
+  background: var(--color-input-bg);
+  cursor: pointer;
+  accent-color: var(--color-accent);
+  flex-shrink: 0;
+}
+
+/* ─── Buttons ────────────────────────────────────────────── */
+
+.btnPrimary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+  width: 100%;
+  padding: var(--space-sm) var(--space-lg);
+  background: var(--color-accent);
+  color: var(--color-accent-text);
+  border: none;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-display);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition: all var(--duration-fast) var(--ease-out);
+  min-height: 44px;
+}
+
+.btnPrimary:hover:not(:disabled) {
+  background: var(--color-accent-hover);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px var(--color-surface-shadow);
+}
+
+.btnPrimary:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.btnPrimary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btnSecondary {
+  composes: btnPrimary;
+  background: var(--color-input-bg);
+  color: var(--color-text);
+  border: 1px solid var(--color-input-border);
+}
+
+.btnSecondary:hover:not(:disabled) {
+  background: var(--color-surface-hover);
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+
+.btnGhost {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: var(--space-xs) var(--space-sm);
+  background: none;
+  border: none;
+  color: var(--color-accent);
+  font-family: var(--font-display);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+  transition: background var(--duration-fast);
+}
+
+.btnGhost:hover {
+  background: var(--color-accent-soft);
+}
+
+/* ─── Banners ────────────────────────────────────────────── */
+
+.warningBanner {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  padding: var(--space-md);
+  background: var(--color-warning-bg);
+  border: 1px solid var(--color-warning-border);
+  border-radius: var(--radius-sm);
+  margin-bottom: var(--space-md);
+}
+
+.warningBanner svg {
+  flex-shrink: 0;
+  color: var(--color-warning-icon);
+  margin-top: 1px;
+}
+
+.warningText {
+  font-size: 0.875rem;
+  color: var(--color-warning-text);
+  line-height: 1.5;
+}
+
+.dangerBanner {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  padding: var(--space-md);
+  background: var(--color-danger-bg);
+  border: 1px solid var(--color-danger-border);
+  border-radius: var(--radius-sm);
+  margin-bottom: var(--space-md);
+}
+
+.dangerBanner svg {
+  flex-shrink: 0;
+  color: var(--color-danger-icon);
+  margin-top: 1px;
+}
+
+.dangerText {
+  font-size: 0.875rem;
+  color: var(--color-danger-text);
+  line-height: 1.5;
+  font-weight: 500;
+}
+
+.successBanner {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  padding: var(--space-md);
+  background: var(--color-success-bg);
+  border: 1px solid var(--color-success-border);
+  border-radius: var(--radius-sm);
+  margin-bottom: var(--space-md);
+}
+
+.successText {
+  font-size: 0.875rem;
+  color: var(--color-success-text);
+  line-height: 1.5;
+}
+
+/* ─── Gate Styles ────────────────────────────────────────── */
+
+.gateItem {
+  padding: var(--space-md);
+  background: var(--color-input-bg);
+  border: 1px solid var(--color-input-border);
+  border-radius: var(--radius-md);
+  margin-bottom: var(--space-md);
+  transition: border-color var(--duration-fast);
+}
+
+.gateItem[data-pass="true"] {
+  border-color: var(--color-success-border);
+  background: var(--color-success-bg);
+}
+
+.gateItem[data-fail="true"] {
+  border-color: var(--color-danger-border);
+  background: var(--color-danger-bg);
+}
+
+.gateLabel {
+  font-family: var(--font-body);
+  font-size: 0.9375rem;
+  color: var(--color-text);
+  margin-bottom: var(--space-sm);
+  line-height: 1.5;
+}
+
+.gateFailMsg {
+  font-size: 0.8125rem;
+  color: var(--color-danger-text);
+  margin-top: var(--space-sm);
+  padding: var(--space-sm);
+  background: var(--color-danger-bg);
+  border-radius: var(--radius-sm);
+  line-height: 1.4;
+}
+
+/* ─── Tags ───────────────────────────────────────────────── */
+
+.tag {
+  display: inline-block;
+  padding: 2px var(--space-sm);
+  background: var(--color-tag-bg);
+  color: var(--color-tag-text);
+  border-radius: var(--radius-pill);
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  letter-spacing: 0.03em;
+}
+
+/* ─── Divider ────────────────────────────────────────────── */
+
+.divider {
+  height: 1px;
+  background: var(--color-divider);
+  margin: var(--space-lg) 0;
+}
+
+/* ─── Section Headers ────────────────────────────────────── */
+
+.sectionTitle {
+  font-family: var(--font-display);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--color-text-muted);
+  margin-bottom: var(--space-md);
+}

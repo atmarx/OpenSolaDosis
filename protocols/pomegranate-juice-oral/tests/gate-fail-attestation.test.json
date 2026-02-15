@@ -1,0 +1,14 @@
+{
+  "id": "gate-fail-attestation",
+  "protocolRef": "pomegranate-juice-oral@1.0.0",
+  "description": "Attestation given 'GRAPE' instead of 'POMEGRANATE'. Proves wrong attestation text blocks the calculator.",
+  "gates": {
+    "noDragonPossession": true,
+    "ageCheck": 30,
+    "matchesOrder": "GRAPE"
+  },
+  "inputs": {},
+  "expect": {
+    "gateFailures": ["matchesOrder"]
+  }
+}

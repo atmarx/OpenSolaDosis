@@ -1,0 +1,29 @@
+{
+  "name": "open-sola-dosis",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host",
+    "validate": "tsx build/validate.ts",
+    "build": "tsx build/validate.ts && tsc && vite build",
+    "preview": "vite preview --host",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "@preact/preset-vite": "^2.10.3",
+    "decimal.js": "^10.6.0",
+    "preact": "^10.28.3",
+    "typescript": "^5.9.3",
+    "vite": "^6.4.1",
+    "zod": "^4.3.6"
+  },
+  "devDependencies": {
+    "@testing-library/jest-dom": "^6.9.1",
+    "@testing-library/preact": "^3.2.4",
+    "jsdom": "^27.0.1",
+    "tsx": "^4.21.0",
+    "vitest": "^4.0.18"
+  }
+}

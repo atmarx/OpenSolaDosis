@@ -1,0 +1,22 @@
+{
+  "id": "max-volume-hardstop",
+  "protocolRef": "grape-juice-oral@1.0.0",
+  "description": "100 kg recipient produces 400 mL, exceeding the 350 mL hard stop. Proves the maxVolume constraint fires.",
+  "gates": {
+    "noDragonPossession": true,
+    "matchesOrder": "GRAPE"
+  },
+  "inputs": {
+    "weight": { "value": 100, "unit": "kg" },
+    "hadBreakfast": { "value": true },
+    "sweetnessPreference": { "value": "medium" }
+  },
+  "expect": {
+    "outputs": {
+      "totalMl": 400.0,
+      "temperature": "chilled"
+    },
+    "hardStops": ["maxVolume"],
+    "warnings": []
+  }
+}

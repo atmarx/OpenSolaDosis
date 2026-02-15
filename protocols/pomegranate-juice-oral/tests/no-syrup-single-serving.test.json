@@ -1,0 +1,25 @@
+{
+  "id": "no-syrup-single-serving",
+  "protocolRef": "pomegranate-juice-oral@1.0.0",
+  "description": "70 kg, age 40, 1 serving, medium sweetness. No syrup. Base: 245, total: 245, per serving: 245, not senior → 245. Exceeds both warning (150) and hard stop (200).",
+  "gates": {
+    "noDragonPossession": true,
+    "ageCheck": 40,
+    "matchesOrder": "POMEGRANATE"
+  },
+  "inputs": {
+    "weight": { "value": 70, "unit": "kg" },
+    "age": { "value": 40 },
+    "servingCount": { "value": 1 },
+    "sweetnessPreference": { "value": "medium" }
+  },
+  "expect": {
+    "outputs": {
+      "syrupMl": 0,
+      "totalMl": 245,
+      "adjustedServingMl": 245.0
+    },
+    "warnings": ["perServingWarning"],
+    "hardStops": ["maxPerServing"]
+  }
+}

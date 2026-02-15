@@ -1,0 +1,123 @@
+{
+  "protocolId": "grape-juice-oral",
+  "version": "1.0.0",
+  "metadata": {
+    "displayName": "Grape Juice (Oral)",
+    "route": "oral",
+    "substanceLabel": "grape_juice",
+    "description": "Demo protocol for grape juice dosing. Calculates total volume based on recipient weight, determines serving temperature based on breakfast status. Exercises gates, branching, unit conversion, and hard stop constraints.",
+    "jurisdictionTags": ["DEMO"],
+    "references": ["The Grape Juice Dosing Handbook, 3rd Edition (fictional)"],
+    "evidenceBasis": "This is a demonstration protocol. Not based on clinical evidence."
+  },
+  "fields": [
+    {
+      "id": "weight",
+      "label": "Recipient weight",
+      "type": "number",
+      "unit": "kg",
+      "allowedUnits": ["kg", "lb"],
+      "required": true,
+      "min": 1,
+      "max": 500,
+      "precision": 0.1,
+      "helpText": "Enter the recipient's weight. Pounds will be converted to kilograms."
+    },
+    {
+      "id": "hadBreakfast",
+      "label": "Recipient had breakfast today",
+      "type": "boolean",
+      "required": true,
+      "helpText": "Determines serving temperature."
+    },
+    {
+      "id": "sweetnessPreference",
+      "label": "Sweetness preference",
+      "type": "enum",
+      "options": [
+        { "value": "low", "label": "Low" },
+        { "value": "medium", "label": "Medium" },
+        { "value": "high", "label": "High" }
+      ],
+      "required": true,
+      "helpText": "Recipient's preferred sweetness level."
+    }
+  ],
+  "constants": {
+    "baseMlPerKg": {
+      "value": 4.0,
+      "unit": "mL/kg",
+      "label": "Base volume per kilogram"
+    },
+    "maxAllowedMl": {
+      "value": 350,
+      "unit": "mL",
+      "label": "Maximum allowed volume"
+    }
+  },
+  "gates": [
+    {
+      "id": "noDragonPossession",
+      "label": "Recipient is NOT currently experiencing active dragon possession",
+      "type": "boolean",
+      "expected": true,
+      "blocker": true,
+      "failMessage": "STOP: Protocol criteria not met. Recipient may be under the influence of dragon possession. Follow your local grape safety policy."
+    },
+    {
+      "id": "matchesOrder",
+      "label": "Type GRAPE to confirm this matches the Juice Order",
+      "type": "attestation",
+      "expectedText": "GRAPE",
+      "blocker": true,
+      "failMessage": "Attestation required before calculations are shown. Type GRAPE exactly to proceed."
+    }
+  ],
+  "steps": [
+    {
+      "id": "totalMl",
+      "label": "Total juice volume",
+      "type": "expression",
+      "expression": "baseMlPerKg * weight",
+      "unit": "mL",
+      "output": true,
+      "round": { "mode": "halfUp", "decimals": 1 },
+      "explain": "Total volume = base mL/kg × recipient weight"
+    },
+    {
+      "id": "temperature",
+      "label": "Serving temperature",
+      "type": "conditional",
+      "condition": "hadBreakfast == true",
+      "then": { "value": "chilled" },
+      "else": { "value": "room_temp" },
+      "unit": "",
+      "output": true,
+      "explain": "If recipient had breakfast → chilled; otherwise → room temperature"
+    }
+  ],
+  "constraints": [
+    {
+      "id": "maxVolume",
+      "type": "range",
+      "ref": "totalMl",
+      "max": "maxAllowedMl",
+      "severity": "hardStop",
+      "message": "Computed volume exceeds protocol maximum of 350 mL. Do not dispense. Consult supervising juicetender."
+    }
+  ],
+  "summaryTemplate": [
+    "Protocol: {{_protocolName}} v{{_protocolVersion}}",
+    "Hash: {{_protocolHash}}",
+    "──────────────────────────────────",
+    "Recipient weight: {{weight}}",
+    "Had breakfast: {{hadBreakfast}}",
+    "Sweetness: {{sweetnessPreference}}",
+    "",
+    "Total volume: {{totalMl}}",
+    "Serve: {{temperature}}",
+    "──────────────────────────────────",
+    "{{_timestamp}}",
+    "Session: {{_sessionId}}"
+  ]
+}

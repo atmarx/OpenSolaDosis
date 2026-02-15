@@ -1,0 +1,188 @@
+{
+  "protocolId": "pomegranate-juice-oral",
+  "version": "1.0.0",
+  "metadata": {
+    "displayName": "Pomegranate Juice (Oral)",
+    "route": "oral",
+    "substanceLabel": "pomegranate_juice",
+    "description": "Demo protocol for pomegranate juice dosing. Calculates total volume based on recipient weight, splits across servings, adjusts for senior recipients, and adds syrup for high sweetness. Exercises numberCompare gates, integer fields, division, constants in conditions, increment rounding, and warning constraints.",
+    "jurisdictionTags": ["DEMO"],
+    "references": ["International Pomegranate Dispensing Guidelines, 2nd Edition (fictional)"],
+    "evidenceBasis": "This is a demonstration protocol. Not based on clinical evidence."
+  },
+  "fields": [
+    {
+      "id": "weight",
+      "label": "Recipient weight",
+      "type": "number",
+      "unit": "kg",
+      "allowedUnits": ["kg", "lb"],
+      "required": true,
+      "min": 1,
+      "max": 500,
+      "precision": 0.1,
+      "helpText": "Enter the recipient's weight. Pounds will be converted to kilograms."
+    },
+    {
+      "id": "age",
+      "label": "Recipient age",
+      "type": "integer",
+      "unit": "years",
+      "required": true,
+      "min": 3,
+      "max": 120,
+      "helpText": "Recipients under 3 are not eligible for this protocol."
+    },
+    {
+      "id": "servingCount",
+      "label": "Number of servings to prepare",
+      "type": "integer",
+      "required": true,
+      "min": 1,
+      "max": 4,
+      "helpText": "Total volume will be divided equally across servings."
+    },
+    {
+      "id": "sweetnessPreference",
+      "label": "Sweetness preference",
+      "type": "enum",
+      "options": [
+        { "value": "low", "label": "Low" },
+        { "value": "medium", "label": "Medium" },
+        { "value": "high", "label": "High" }
+      ],
+      "required": true,
+      "helpText": "High sweetness adds pomegranate syrup to the preparation."
+    }
+  ],
+  "constants": {
+    "baseMlPerKg": {
+      "value": 3.5,
+      "unit": "mL/kg",
+      "label": "Base volume per kilogram"
+    },
+    "syrupMlPerKg": {
+      "value": 0.5,
+      "unit": "mL/kg",
+      "label": "Syrup addition per kilogram (high sweetness only)"
+    },
+    "seniorAgeThreshold": {
+      "value": 65,
+      "unit": "years",
+      "label": "Age threshold for senior adjustment"
+    },
+    "seniorReductionFactor": {
+      "value": 0.8,
+      "label": "Senior serving reduction (20% reduction)"
+    },
+    "warningPerServingMl": {
+      "value": 150,
+      "unit": "mL",
+      "label": "Per-serving volume warning threshold"
+    },
+    "maxPerServingMl": {
+      "value": 200,
+      "unit": "mL",
+      "label": "Per-serving volume hard stop"
+    }
+  },
+  "gates": [
+    {
+      "id": "noDragonPossession",
+      "label": "Recipient is NOT currently experiencing active dragon possession",
+      "type": "boolean",
+      "expected": true,
+      "blocker": true,
+      "failMessage": "STOP: Protocol criteria not met. Follow your local pomegranate safety policy."
+    },
+    {
+      "id": "ageCheck",
+      "label": "Recipient is at least 3 years old",
+      "type": "numberCompare",
+      "fieldRef": "age",
+      "operator": ">=",
+      "value": 3,
+      "unit": "years",
+      "blocker": true,
+      "failMessage": "STOP: Recipient is under 3 years old. This protocol is not approved for recipients under 3."
+    },
+    {
+      "id": "matchesOrder",
+      "label": "Type POMEGRANATE to confirm this matches the Juice Order",
+      "type": "attestation",
+      "expectedText": "POMEGRANATE",
+      "blocker": true,
+      "failMessage": "Attestation required before calculations are shown. Type POMEGRANATE exactly to proceed."
+    }
+  ],
+  "steps": [
+    {
+      "id": "totalBaseMl",
+      "label": "Base juice volume",
+      "type": "expression",
+      "expression": "baseMlPerKg * weight",
+      "unit": "mL",
+      "output": false,
+      "explain": "Base volume = base mL/kg × recipient weight"
+    },
+    {
+      "id": "syrupMl",
+      "label": "Syrup addition",
+      "type": "conditional",
+      "condition": "sweetnessPreference == \"high\"",
+      "then": { "expression": "syrupMlPerKg * weight" },
+      "else": { "value": 0 },
+      "unit": "mL",
+      "output": true,
+      "explain": "If sweetness preference is high → add syrup mL/kg × weight; otherwise → no syrup"
+    },
+    {
+      "id": "totalMl",
+      "label": "Total preparation volume",
+      "type": "expression",
+      "expression": "totalBaseMl + syrupMl",
+      "unit": "mL",
+      "output": true,
+      "explain": "Total = base volume + syrup addition"
+    },
+    {
+      "id": "perServingMl",
+      "label": "Volume per serving (before adjustment)",
+      "type": "expression",
+      "expression": "totalMl / servingCount",
+      "unit": "mL",
+      "output": false,
+      "explain": "Per serving = total volume ÷ number of servings"
+    },
+    {
+      "id": "adjustedServingMl",
+      "label": "Adjusted volume per serving",
+      "type": "conditional",
+      "condition": "age >= seniorAgeThreshold",
+      "then": { "expression": "perServingMl * seniorReductionFactor" },
+      "else": { "expression": "perServingMl" },
+      "unit": "mL",
+      "output": true,
+      "round": { "mode": "halfUp", "increment": 0.5 },
+      "explain": "If recipient age ≥ senior threshold → reduce per-serving volume by 20%; otherwise → no adjustment"
+    }
+  ],
+  "constraints": [
+    {
+      "id": "perServingWarning",
+      "type": "range",
+      "ref": "adjustedServingMl",
+      "max": "warningPerServingMl",
+      "severity": "warning",
+      "message": "Per-serving volume exceeds 150 mL. Verify order and consider increasing the number of servings."
+    },
+    {
+      "id": "maxPerServing",
+      "type": "range",
+      "ref": "adjustedServingMl",
+      "max": "maxPerServingMl",
+      "severity": "hardStop",
+      "message": "Per-serving volume exceeds protocol maximum of 200 mL. Do not dispense. Consult supervising juicetender."
+    }
+  ]
+}

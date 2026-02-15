@@ -1,0 +1,22 @@
+{
+  "id": "baseline-70kg",
+  "protocolRef": "grape-juice-oral@1.0.0",
+  "description": "Standard 70kg recipient, all gates pass, no constraints hit. Happy path.",
+  "gates": {
+    "noDragonPossession": true,
+    "matchesOrder": "GRAPE"
+  },
+  "inputs": {
+    "weight": { "value": 70, "unit": "kg" },
+    "hadBreakfast": { "value": true },
+    "sweetnessPreference": { "value": "medium" }
+  },
+  "expect": {
+    "outputs": {
+      "totalMl": 280.0,
+      "temperature": "chilled"
+    },
+    "warnings": [],
+    "hardStops": []
+  }
+}

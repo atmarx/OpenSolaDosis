@@ -1,0 +1,207 @@
+/* ─── Summary Block ──────────────────────────────────────── */
+
+.summary {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  padding: var(--space-lg);
+  background: var(--color-input-bg);
+  border: 1px solid var(--color-input-border);
+  border-radius: var(--radius-md);
+  margin-bottom: var(--space-md);
+  color: var(--color-text);
+  overflow-x: auto;
+}
+
+/* ─── Action Buttons Row ─────────────────────────────────── */
+
+.actions {
+  display: flex;
+  gap: var(--space-sm);
+  margin-bottom: var(--space-lg);
+  flex-wrap: wrap;
+}
+
+.copyBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: var(--space-sm) var(--space-md);
+  background: var(--color-accent);
+  color: var(--color-accent-text);
+  border: none;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-display);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all var(--duration-fast) var(--ease-out);
+  min-height: 36px;
+}
+
+.copyBtn:hover:not(:disabled) {
+  background: var(--color-accent-hover);
+}
+
+.copyBtn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.copyBtn[data-copied="true"] {
+  background: var(--color-success-icon);
+}
+
+.exportBtn {
+  composes: copyBtn;
+  background: var(--color-input-bg);
+  color: var(--color-text);
+  border: 1px solid var(--color-input-border);
+}
+
+.exportBtn:hover {
+  background: var(--color-surface-hover);
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+
+/* ─── Transcript ─────────────────────────────────────────── */
+
+.transcriptToggle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-sm) 0;
+  background: none;
+  border: none;
+  color: var(--color-accent);
+  font-family: var(--font-display);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+  margin-bottom: var(--space-md);
+}
+
+.transcriptToggle:hover {
+  text-decoration: underline;
+}
+
+.transcriptToggle svg {
+  transition: transform var(--duration-fast);
+}
+
+.transcriptToggle[data-open="true"] svg {
+  transform: rotate(90deg);
+}
+
+.transcriptList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.transcriptEntry {
+  padding: var(--space-md);
+  background: var(--color-input-bg);
+  border: 1px solid var(--color-input-border);
+  border-radius: var(--radius-sm);
+  font-size: 0.8125rem;
+}
+
+.entryLabel {
+  font-family: var(--font-display);
+  font-weight: 600;
+  color: var(--color-text);
+  margin-bottom: var(--space-xs);
+  font-size: 0.8125rem;
+}
+
+.entryExplain {
+  color: var(--color-text-secondary);
+  font-style: italic;
+  margin-bottom: var(--space-sm);
+  font-size: 0.75rem;
+}
+
+.entryFormula {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+  margin-bottom: 2px;
+}
+
+.entryResult {
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--color-accent);
+}
+
+.entryRounded {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--color-text-secondary);
+}
+
+.entryBranch {
+  display: inline-block;
+  padding: 1px 6px;
+  background: var(--color-tag-bg);
+  color: var(--color-tag-text);
+  border-radius: var(--radius-pill);
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  margin-left: var(--space-sm);
+}
+
+/* ─── Constraint Results ─────────────────────────────────── */
+
+.constraintList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  margin-top: var(--space-md);
+}
+
+.constraintItem {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-sm);
+  font-size: 0.8125rem;
+}
+
+.constraintItem[data-severity="pass"] {
+  background: var(--color-success-bg);
+  color: var(--color-success-text);
+}
+
+.constraintItem[data-severity="warning"] {
+  background: var(--color-warning-bg);
+  color: var(--color-warning-text);
+}
+
+.constraintItem[data-severity="hardStop"] {
+  background: var(--color-danger-bg);
+  color: var(--color-danger-text);
+}
+
+.constraintIcon {
+  flex-shrink: 0;
+  font-size: 1rem;
+}
+
+/* ─── Print ──────────────────────────────────────────────── */
+
+@media print {
+  .summary {
+    border: 1px solid #ccc;
+    background: #fafafa;
+  }
+
+  .transcriptEntry {
+    break-inside: avoid;
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "id": "baseline-70kg-2srv-high",
+  "protocolRef": "pomegranate-juice-oral@1.0.0",
+  "description": "Happy path: 70 kg, age 30, 2 servings, high sweetness. Base: 245, syrup: 35, total: 280, per serving: 140, not senior → 140. Rounded to 0.5: 140.0. Under all thresholds.",
+  "gates": {
+    "noDragonPossession": true,
+    "ageCheck": 30,
+    "matchesOrder": "POMEGRANATE"
+  },
+  "inputs": {
+    "weight": { "value": 70, "unit": "kg" },
+    "age": { "value": 30 },
+    "servingCount": { "value": 2 },
+    "sweetnessPreference": { "value": "high" }
+  },
+  "expect": {
+    "outputs": {
+      "syrupMl": 35,
+      "totalMl": 280,
+      "adjustedServingMl": 140.0
+    },
+    "intermediates": {
+      "totalBaseMl": 245,
+      "perServingMl": 140
+    },
+    "warnings": [],
+    "hardStops": []
+  }
+}

@@ -1,0 +1,223 @@
+/* ─── Background Layer ───────────────────────────────────── */
+
+.backgroundLayer {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  background: var(--color-bg);
+  transition: opacity var(--duration-slow) var(--ease-out);
+}
+
+.backgroundImage {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  opacity: 1;
+  transition: opacity var(--duration-slow) var(--ease-out);
+}
+
+.backgroundImage[data-theme="light"] {
+  background-image: url('/background-light.png');
+}
+
+.backgroundImage[data-theme="dark"] {
+  background-image: url('/background-dark.png');
+}
+
+.backgroundImage[data-hidden="true"] {
+  opacity: 0;
+}
+
+/* ─── Settings Bar ───────────────────────────────────────── */
+
+.settingsBar {
+  position: fixed;
+  top: 0;
+  right: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
+  border-radius: 0 0 0 var(--radius-md);
+  background: var(--color-surface);
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
+  border-bottom: 1px solid var(--color-surface-border);
+  border-left: 1px solid var(--color-surface-border);
+  box-shadow: 0 2px 12px var(--color-surface-shadow);
+}
+
+.settingsBtn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--color-input-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-input-bg);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  transition: all var(--duration-fast) var(--ease-out);
+  font-size: 14px;
+}
+
+.settingsBtn:hover {
+  background: var(--color-surface-hover);
+  color: var(--color-text);
+  border-color: var(--color-accent);
+}
+
+.settingsBtn[data-active="true"] {
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+  border-color: var(--color-accent);
+}
+
+.settingsDivider {
+  width: 1px;
+  height: 20px;
+  background: var(--color-divider);
+}
+
+/* ─── Main Container ─────────────────────────────────────── */
+
+.container {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 100vh;
+  padding: var(--space-2xl) var(--space-md);
+  padding-top: 72px;
+}
+
+/* ─── Glass Card ─────────────────────────────────────────── */
+
+.card {
+  width: 100%;
+  max-width: 560px;
+  background: var(--color-surface);
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
+  border: 1px solid var(--color-surface-border);
+  border-radius: var(--radius-lg);
+  box-shadow:
+    0 4px 24px var(--color-surface-shadow),
+    0 1px 2px var(--color-surface-shadow);
+  padding: var(--space-xl);
+  animation: cardEnter var(--duration-slow) var(--ease-out) both;
+}
+
+@keyframes cardEnter {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ─── Header ─────────────────────────────────────────────── */
+
+.header {
+  text-align: center;
+  margin-bottom: var(--space-xl);
+}
+
+.title {
+  font-family: var(--font-display);
+  font-weight: 300;
+  font-size: 1.5rem;
+  letter-spacing: -0.02em;
+  color: var(--color-text);
+  margin-bottom: var(--space-xs);
+}
+
+.subtitle {
+  font-family: var(--font-body);
+  font-size: 0.8125rem;
+  color: var(--color-text-muted);
+  font-weight: 400;
+}
+
+/* ─── Navigation Breadcrumb ──────────────────────────────── */
+
+.breadcrumb {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+  margin-bottom: var(--space-lg);
+  font-family: var(--font-display);
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.breadcrumbStep {
+  color: var(--color-text-muted);
+  transition: color var(--duration-fast);
+}
+
+.breadcrumbStep[data-active="true"] {
+  color: var(--color-accent);
+}
+
+.breadcrumbStep[data-done="true"] {
+  color: var(--color-success-icon);
+}
+
+.breadcrumbSep {
+  color: var(--color-text-muted);
+  font-size: 0.625rem;
+}
+
+/* ─── Print Overrides ────────────────────────────────────── */
+
+@media print {
+  .backgroundLayer,
+  .settingsBar {
+    display: none !important;
+  }
+
+  .container {
+    padding: 0;
+  }
+
+  .card {
+    background: white;
+    backdrop-filter: none;
+    border: none;
+    box-shadow: none;
+    border-radius: 0;
+    max-width: 100%;
+    padding: 0;
+    animation: none;
+  }
+}
+
+/* ─── Responsive ─────────────────────────────────────────── */
+
+@media (max-width: 640px) {
+  .container {
+    padding: var(--space-lg) var(--space-sm);
+    padding-top: 60px;
+  }
+
+  .card {
+    padding: var(--space-lg);
+    border-radius: var(--radius-md);
+  }
+
+  .title {
+    font-size: 1.25rem;
+  }
+}

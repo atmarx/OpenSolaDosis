@@ -1,0 +1,22 @@
+{
+  "id": "boundary-at-max",
+  "protocolRef": "grape-juice-oral@1.0.0",
+  "description": "87.5 kg recipient produces exactly 350 mL — at the constraint boundary. The range constraint max is 350, so equal-to-max should PASS (range check is ≤ max).",
+  "gates": {
+    "noDragonPossession": true,
+    "matchesOrder": "GRAPE"
+  },
+  "inputs": {
+    "weight": { "value": 87.5, "unit": "kg" },
+    "hadBreakfast": { "value": true },
+    "sweetnessPreference": { "value": "high" }
+  },
+  "expect": {
+    "outputs": {
+      "totalMl": 350.0,
+      "temperature": "chilled"
+    },
+    "warnings": [],
+    "hardStops": []
+  }
+}

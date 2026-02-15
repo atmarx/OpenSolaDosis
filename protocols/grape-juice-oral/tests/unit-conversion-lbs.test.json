@@ -1,0 +1,22 @@
+{
+  "id": "unit-conversion-lbs",
+  "protocolRef": "grape-juice-oral@1.0.0",
+  "description": "Proves lb-to-kg conversion is applied correctly before calculation. 154 lb = 69.85 kg (×0.45359237). 4.0 × 69.85... = 279.4 mL (rounded to 1 decimal).",
+  "gates": {
+    "noDragonPossession": true,
+    "matchesOrder": "GRAPE"
+  },
+  "inputs": {
+    "weight": { "value": 154, "unit": "lb" },
+    "hadBreakfast": { "value": false },
+    "sweetnessPreference": { "value": "medium" }
+  },
+  "expect": {
+    "outputs": {
+      "totalMl": 279.4,
+      "temperature": "room_temp"
+    },
+    "warnings": [],
+    "hardStops": []
+  }
+}
