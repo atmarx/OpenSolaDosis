@@ -331,11 +331,15 @@ function executeStep(step: Step, scope: Scope): TranscriptEntry {
   // Conditional steps can produce non-numeric values (e.g., "chilled")
   scope.set(step.id, branchValue);
 
+  const conditionDisplay = condResult.value
+    ? `${condResult.substituted} → true`
+    : `${condResult.substituted} → false`;
+
   const entry: TranscriptEntry = {
     stepId: step.id,
     label: step.label,
     expression: `${step.condition} ? ${branchExpr} : ...`,
-    substituted: `${condResult.substituted} → ${branchSub}`,
+    substituted: `${conditionDisplay}, using ${branchTaken}: ${branchSub}`,
     result: branchValue instanceof Decimal ? branchValue.toString() : String(branchValue),
     explain: step.explain,
     branchTaken,

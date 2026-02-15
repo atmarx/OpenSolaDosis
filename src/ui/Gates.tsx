@@ -30,6 +30,21 @@ export function Gates({ protocol, onPass, onBack }: Props) {
 
   const gateStatuses = useMemo(() => {
     return protocol.gates.map((gate) => {
+      if (gate.type === "numberCompare") {
+        const fieldVal = fieldValues[gate.fieldRef];
+        if (!fieldVal) return "pending" as const;
+        const num = parseFloat(fieldVal);
+        if (isNaN(num)) return "pending" as const;
+        switch (gate.operator) {
+          case "<": return num < gate.value ? "pass" as const : "fail" as const;
+          case ">": return num > gate.value ? "pass" as const : "fail" as const;
+          case "<=": return num <= gate.value ? "pass" as const : "fail" as const;
+          case ">=": return num >= gate.value ? "pass" as const : "fail" as const;
+          case "==": return num === gate.value ? "pass" as const : "fail" as const;
+          case "!=": return num !== gate.value ? "pass" as const : "fail" as const;
+        }
+      }
+
       const response = state[gate.id];
       if (response === undefined) return "pending" as const;
 
@@ -38,20 +53,6 @@ export function Gates({ protocol, onPass, onBack }: Props) {
           return response === gate.expected ? "pass" : "fail";
         case "attestation":
           return response === gate.expectedText ? "pass" : "fail";
-        case "numberCompare": {
-          const fieldVal = fieldValues[gate.fieldRef];
-          if (!fieldVal) return "pending";
-          const num = parseFloat(fieldVal);
-          if (isNaN(num)) return "pending";
-          switch (gate.operator) {
-            case "<": return num < gate.value ? "pass" : "fail";
-            case ">": return num > gate.value ? "pass" : "fail";
-            case "<=": return num <= gate.value ? "pass" : "fail";
-            case ">=": return num >= gate.value ? "pass" : "fail";
-            case "==": return num === gate.value ? "pass" : "fail";
-            case "!=": return num !== gate.value ? "pass" : "fail";
-          }
-        }
       }
     });
   }, [protocol.gates, state, fieldValues]);
