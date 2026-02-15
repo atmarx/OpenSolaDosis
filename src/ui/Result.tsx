@@ -216,11 +216,11 @@ function buildSummary(protocol: ValidatedProtocol, result: RunResult): string {
     "Inputs:",
   ];
 
-  // Show field inputs from transcript context
   for (const field of protocol.fields) {
-    const outputVal = result.outputs[field.id] ?? result.intermediates[field.id];
-    if (outputVal !== undefined) {
-      lines.push(`  ${field.label}: ${formatScopeValue(outputVal)}`);
+    const fieldInput = result.fieldInputs[field.id];
+    if (fieldInput) {
+      const unit = fieldInput.unit || "";
+      lines.push(`  ${field.label}: ${fieldInput.value} ${unit}`.trimEnd());
     }
   }
 
