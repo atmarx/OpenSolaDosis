@@ -1,0 +1,43 @@
+steps:
+  - name: install
+    image: node:20-alpine
+    commands:
+      - npm ci
+    volumes:
+      - /opt/cache/npm:/root/.npm
+
+  - name: test
+    image: node:20-alpine
+    commands:
+      - npm test
+    volumes:
+      - /opt/cache/npm:/root/.npm
+    depends_on:
+      - install
+
+  - name: build
+    image: node:20-alpine
+    commands:
+      - npm run build
+    volumes:
+      - /opt/cache/npm:/root/.npm
+    depends_on:
+      - test
+
+  - name: deploy
+    image: docker:cli
+    commands:
+      - cd /projects/${CI_REPO_NAME} 2>/dev/null || git clone ${CI_REPO_CLONE_URL} /projects/${CI_REPO_NAME}
+      - cd /projects/${CI_REPO_NAME}
+      - git fetch origin
+      - git checkout ${CI_COMMIT_BRANCH}
+      - git pull origin ${CI_COMMIT_BRANCH}
+      - docker compose -f compose.yml -f compose.staging.yml up -d --build
+      - docker image prune -f
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /opt/projects:/projects
+    when:
+      branch: main
+    depends_on:
+      - build

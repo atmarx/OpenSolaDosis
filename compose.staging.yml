@@ -1,0 +1,4 @@
+services:
+  opensoladosis-app:
+    labels:
+      - "com.centurylinklabs.watchtower.enable=true"
