@@ -27,7 +27,7 @@ steps:
   - name: deploy
     image: docker:cli
     environment:
-      - GIT_SSL_NO_VERIFY=true
+      GIT_SSL_NO_VERIFY: "true"
     commands:
       - cd /projects/${CI_REPO_NAME} 2>/dev/null || git clone ${CI_REPO_CLONE_URL} /projects/${CI_REPO_NAME}
       - cd /projects/${CI_REPO_NAME}
