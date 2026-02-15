@@ -29,6 +29,7 @@ steps:
     commands:
       - cd /projects/${CI_REPO_NAME} 2>/dev/null || git clone ${CI_REPO_CLONE_URL} /projects/${CI_REPO_NAME}
       - cd /projects/${CI_REPO_NAME}
+      - git config --global --add safe.directory /projects/${CI_REPO_NAME}
       - git fetch origin
       - git checkout ${CI_COMMIT_BRANCH}
       - git pull origin ${CI_COMMIT_BRANCH}
