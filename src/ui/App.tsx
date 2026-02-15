@@ -6,6 +6,7 @@ import { ProtocolPicker } from "./ProtocolPicker";
 import { Gates } from "./Gates";
 import { Calculator } from "./Calculator";
 import { Result } from "./Result";
+import { HelpModal } from "./HelpModal";
 import meta from "../../meta.json";
 import styles from "./App.module.css";
 
@@ -37,6 +38,7 @@ const THEME_CYCLE: Theme[] = ["system", "light", "dark"];
 export function App() {
   const { settings, setSettings, resolvedTheme } = useSettings();
   const [screen, setScreen] = useState<Screen>({ type: "pick" });
+  const [helpOpen, setHelpOpen] = useState(false);
 
   const currentStep = getStepIndex(screen.type);
 
@@ -77,7 +79,19 @@ export function App() {
         >
           {settings.showBackground ? "\u25A3" : "\u25A2"}
         </button>
+        <div class={styles.settingsDivider} />
+        <button
+          class={styles.settingsBtn}
+          onClick={() => setHelpOpen(true)}
+          title="User Guide"
+          aria-label="Open user guide"
+        >
+          ?
+        </button>
       </div>
+
+      {/* Help Modal */}
+      <HelpModal open={helpOpen} onClose={() => setHelpOpen(false)} />
 
       {/* Main Content */}
       <div class={styles.container}>

@@ -99,6 +99,7 @@ The settings bar in the top-right corner provides:
 
 - **Theme toggle** — cycles between Light (☀), Dark (☾), and System (◐). System follows your OS preference.
 - **Background toggle** — show or hide the decorative background image.
+- **Help [?]** — opens this user guide inside the application.
 
 Settings persist across sessions via your browser's local storage. No data is sent anywhere.
 
