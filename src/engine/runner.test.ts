@@ -404,3 +404,128 @@ describe("pomegranate juice protocol", () => {
     expect(result.constraintResults.every((c) => c.passed)).toBe(true);
   });
 });
+
+// ─── Lookup Step ─────────────────────────────────────────────
+
+describe("lookup step", () => {
+  // Minimal protocol with an enum field and a lookup step
+  const lookupProtocol: Protocol = {
+    protocolId: "lookup-test",
+    version: "1.0.0",
+    metadata: {
+      displayName: "Lookup Test",
+      route: "test",
+      substanceLabel: "Test",
+      description: "Test protocol for lookup step",
+      jurisdictionTags: ["test"],
+    },
+    fields: [
+      {
+        id: "tier",
+        label: "Tier",
+        type: "enum",
+        options: [
+          { value: "low", label: "Low" },
+          { value: "mid", label: "Mid" },
+          { value: "high", label: "High" },
+        ],
+        required: true,
+      },
+      {
+        id: "weight",
+        label: "Weight",
+        type: "number",
+        unit: "kg",
+        required: true,
+      },
+    ],
+    constants: {},
+    gates: [],
+    steps: [
+      {
+        id: "multiplier",
+        label: "Tier Multiplier",
+        type: "lookup",
+        ref: "tier",
+        table: { low: 0.5, mid: 1.0, high: 2.0 },
+        output: false,
+        explain: "Look up tier multiplier",
+      },
+      {
+        id: "dose",
+        label: "Dose",
+        type: "expression",
+        expression: "multiplier * weight",
+        unit: "mg",
+        output: true,
+        explain: "Multiply tier multiplier by weight",
+      },
+    ],
+    constraints: [],
+  };
+
+  it("maps enum value to numeric multiplier", () => {
+    const result = run({
+      protocol: lookupProtocol,
+      protocolHash: testHash,
+      gates: {},
+      fields: {
+        tier: { value: "mid" },
+        weight: { value: 70, unit: "kg" },
+      },
+    });
+
+    expect(result.error).toBeUndefined();
+    expect(toNumber(result.intermediates.multiplier)).toBe(1.0);
+    expect(toNumber(result.outputs.dose)).toBe(70);
+  });
+
+  it("lookup result is usable in subsequent expressions", () => {
+    const result = run({
+      protocol: lookupProtocol,
+      protocolHash: testHash,
+      gates: {},
+      fields: {
+        tier: { value: "high" },
+        weight: { value: 50, unit: "kg" },
+      },
+    });
+
+    expect(result.error).toBeUndefined();
+    expect(toNumber(result.intermediates.multiplier)).toBe(2.0);
+    expect(toNumber(result.outputs.dose)).toBe(100);
+  });
+
+  it("errors on missing lookup key", () => {
+    const result = run({
+      protocol: lookupProtocol,
+      protocolHash: testHash,
+      gates: {},
+      fields: {
+        tier: { value: "ultra" },
+        weight: { value: 70, unit: "kg" },
+      },
+    });
+
+    expect(result.error).toContain("key 'ultra' not found in table");
+  });
+
+  it("generates transcript entry for lookup", () => {
+    const result = run({
+      protocol: lookupProtocol,
+      protocolHash: testHash,
+      gates: {},
+      fields: {
+        tier: { value: "low" },
+        weight: { value: 60, unit: "kg" },
+      },
+    });
+
+    expect(result.error).toBeUndefined();
+    const lookupEntry = result.transcript.find((t) => t.stepId === "multiplier");
+    expect(lookupEntry).toBeDefined();
+    expect(lookupEntry!.expression).toBe("lookup(tier)");
+    expect(lookupEntry!.substituted).toContain('"low"');
+    expect(lookupEntry!.result).toBe("0.5");
+  });
+});

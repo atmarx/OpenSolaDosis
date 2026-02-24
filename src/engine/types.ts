@@ -134,7 +134,7 @@ export interface NumberCompareGate {
 
 // ─── Steps ────────────────────────────────────────────────────
 
-export type Step = ExpressionStep | ConditionalStep;
+export type Step = ExpressionStep | ConditionalStep | LookupStep;
 
 export interface ExpressionStep {
   id: string;
@@ -157,6 +157,17 @@ export interface ConditionalStep {
   unit?: string;
   output: boolean;
   round?: RoundingSpec;
+  explain: string;
+}
+
+export interface LookupStep {
+  id: string;
+  label: string;
+  type: "lookup";
+  ref: string;
+  table: Record<string, number>;
+  unit?: string;
+  output: boolean;
   explain: string;
 }
 
@@ -322,6 +333,43 @@ export interface GateResult {
 
 export interface ValidatedProtocol extends Protocol {
   _hash: string;
+}
+
+// ─── Intake Form ─────────────────────────────────────────────
+
+export interface IntakeForm {
+  formId: string;
+  version: string;
+  metadata: IntakeFormMetadata;
+  sections: IntakeSection[];
+  summaryTemplate: string[];
+}
+
+export interface IntakeFormMetadata {
+  displayName: string;
+  description: string;
+  category?: string;
+  jurisdictionTags: string[];
+}
+
+export interface IntakeSection {
+  id: string;
+  title: string;
+  description?: string;
+  fields: Field[];
+}
+
+export interface ValidatedIntakeForm extends IntakeForm {
+  _hash: string;
+}
+
+export interface IntakeFormResult {
+  sessionId: string;
+  timestamp: string;
+  formId: string;
+  formVersion: string;
+  formHash: string;
+  responses: Record<string, { value: string; unit?: string }>;
 }
 
 // ─── Test Vector ─────────────────────────────────────────────

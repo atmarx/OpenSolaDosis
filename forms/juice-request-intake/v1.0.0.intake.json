@@ -1,0 +1,126 @@
+{
+  "formId": "juice-request-intake",
+  "version": "1.0.0",
+  "metadata": {
+    "displayName": "Juice Request Intake",
+    "description": "Standard client intake questionnaire for juice service requests. Collects client information, preferences, and session notes.",
+    "category": "intake",
+    "jurisdictionTags": ["DEMO"]
+  },
+  "sections": [
+    {
+      "id": "clientInfo",
+      "title": "Client Information",
+      "description": "Basic client demographics.",
+      "fields": [
+        {
+          "id": "clientName",
+          "label": "Client name",
+          "type": "string",
+          "required": true,
+          "maxLength": 100
+        },
+        {
+          "id": "age",
+          "label": "Age",
+          "type": "integer",
+          "unit": "years",
+          "required": true,
+          "min": 0,
+          "max": 150,
+          "helpText": "Client's age in years."
+        },
+        {
+          "id": "clientWeight",
+          "label": "Client weight",
+          "type": "number",
+          "unit": "kg",
+          "allowedUnits": ["kg", "lb"],
+          "required": false,
+          "min": 1,
+          "max": 500,
+          "helpText": "Optional. Useful if a dosing protocol will follow."
+        }
+      ]
+    },
+    {
+      "id": "preferences",
+      "title": "Juice Preferences",
+      "fields": [
+        {
+          "id": "juiceType",
+          "label": "Preferred juice type",
+          "type": "enum",
+          "options": [
+            { "value": "grape", "label": "Grape" },
+            { "value": "pomegranate", "label": "Pomegranate" },
+            { "value": "dragons_breath", "label": "Dragon's Breath" },
+            { "value": "other", "label": "Other" }
+          ],
+          "required": true,
+          "helpText": "Select the juice type from the treatment plan."
+        },
+        {
+          "id": "sweetness",
+          "label": "Sweetness preference",
+          "type": "enum",
+          "options": [
+            { "value": "none", "label": "None" },
+            { "value": "low", "label": "Low" },
+            { "value": "medium", "label": "Medium" },
+            { "value": "high", "label": "High" }
+          ],
+          "required": true
+        },
+        {
+          "id": "allergies",
+          "label": "Known allergies or sensitivities",
+          "type": "string",
+          "required": true,
+          "maxLength": 500,
+          "helpText": "List all known allergies. Enter \"None\" if no known allergies."
+        }
+      ]
+    },
+    {
+      "id": "sessionNotes",
+      "title": "Session Notes",
+      "fields": [
+        {
+          "id": "visitReason",
+          "label": "Reason for visit",
+          "type": "string",
+          "required": true,
+          "maxLength": 500,
+          "helpText": "Brief description of why the client is here today."
+        },
+        {
+          "id": "practitionerNotes",
+          "label": "Practitioner notes",
+          "type": "string",
+          "required": false,
+          "maxLength": 1000,
+          "helpText": "Any additional observations or notes."
+        }
+      ]
+    }
+  ],
+  "summaryTemplate": [
+    "Juice Request Intake v{{_formVersion}}",
+    "Hash: {{_formHash}}",
+    "──────────────────────────────────",
+    "Client: {{clientName}}",
+    "Age: {{age}}",
+    "Weight: {{clientWeight}}",
+    "",
+    "Juice type: {{juiceType}}",
+    "Sweetness: {{sweetness}}",
+    "Allergies: {{allergies}}",
+    "",
+    "Reason: {{visitReason}}",
+    "Notes: {{practitionerNotes}}",
+    "──────────────────────────────────",
+    "{{_timestamp}}",
+    "Session: {{_sessionId}}"
+  ]
+}

@@ -1,0 +1,190 @@
+{
+  "protocolId": "dragons-breath-oral",
+  "version": "1.0.0",
+  "metadata": {
+    "displayName": "Dragon's Breath (Oral)",
+    "route": "oral",
+    "substanceLabel": "dragons_breath",
+    "description": "Calculates dose (mg) and material weight (g) for Dragon's Breath oral preparation across 18 dose tiers. Combines precursor and active potency using a conversion factor, then applies tier-based multiplier to client weight.",
+    "jurisdictionTags": ["CO"],
+    "references": [],
+    "evidenceBasis": "Based on clinic dosing spreadsheet. Tier multipliers reflect practitioner experience."
+  },
+  "fields": [
+    {
+      "id": "clientWeight",
+      "label": "Client weight",
+      "type": "number",
+      "unit": "kg",
+      "allowedUnits": ["kg", "lb"],
+      "required": true,
+      "min": 1,
+      "max": 300,
+      "precision": 0.1,
+      "helpText": "Enter the client's weight. Pounds will be converted to kilograms."
+    },
+    {
+      "id": "precursorPotency",
+      "label": "Precursor potency",
+      "type": "number",
+      "unit": "mg/g",
+      "required": true,
+      "min": 0,
+      "max": 1000,
+      "precision": 0.01,
+      "helpText": "Precursor concentration from certificate of analysis (mg per gram)."
+    },
+    {
+      "id": "activePotency",
+      "label": "Active potency",
+      "type": "number",
+      "unit": "mg/g",
+      "required": true,
+      "min": 0,
+      "max": 1000,
+      "precision": 0.01,
+      "helpText": "Active ingredient concentration from certificate of analysis (mg per gram)."
+    },
+    {
+      "id": "doseTier",
+      "label": "Dose tier",
+      "type": "enum",
+      "options": [
+        { "value": "tier_1", "label": "Tier 1 — Microdose (0.01×)" },
+        { "value": "tier_2", "label": "Tier 2 — Threshold (0.025×)" },
+        { "value": "tier_3", "label": "Tier 3 — Very Low (0.05×)" },
+        { "value": "tier_4", "label": "Tier 4 — Low (0.075×)" },
+        { "value": "tier_5", "label": "Tier 5 — Low-Moderate (0.1×)" },
+        { "value": "tier_6", "label": "Tier 6 — Moderate-Low (0.15×)" },
+        { "value": "tier_7", "label": "Tier 7 — Moderate (0.2×)" },
+        { "value": "tier_8", "label": "Tier 8 — Moderate-Standard (0.3×)" },
+        { "value": "tier_9", "label": "Tier 9 — Standard (0.4×)" },
+        { "value": "tier_10", "label": "Tier 10 — Standard-Plus (0.5×)" },
+        { "value": "tier_11", "label": "Tier 11 — Elevated (0.6×)" },
+        { "value": "tier_12", "label": "Tier 12 — Elevated-High (0.7×)" },
+        { "value": "tier_13", "label": "Tier 13 — High (0.8×)" },
+        { "value": "tier_14", "label": "Tier 14 — High-Plus (0.85×)" },
+        { "value": "tier_15", "label": "Tier 15 — Very High (0.9×)" },
+        { "value": "tier_16", "label": "Tier 16 — Strong (0.95×)" },
+        { "value": "tier_17", "label": "Tier 17 — Strong-Plus (1.0×)" },
+        { "value": "tier_18", "label": "Tier 18 — Very Strong (1.1×)" }
+      ],
+      "required": true,
+      "helpText": "Select the dose tier from the treatment plan. Multiplier is applied to client weight."
+    }
+  ],
+  "constants": {
+    "precursorConversion": {
+      "value": 0.719,
+      "label": "Precursor-to-active conversion factor"
+    },
+    "regulatoryMaxMg": {
+      "value": 50,
+      "unit": "mg",
+      "label": "State regulatory maximum (mg active ingredient)"
+    }
+  },
+  "gates": [
+    {
+      "id": "identityVerified",
+      "label": "Confirm client identity verified and substance label matches batch",
+      "type": "boolean",
+      "expected": true,
+      "blocker": true,
+      "failMessage": "STOP: Client identity and substance label must be verified before calculating."
+    },
+    {
+      "id": "substanceConfirm",
+      "label": "Type DRAGONS BREATH to confirm substance",
+      "type": "attestation",
+      "expectedText": "DRAGONS BREATH",
+      "blocker": true,
+      "failMessage": "Attestation required. Type DRAGONS BREATH exactly to proceed."
+    }
+  ],
+  "steps": [
+    {
+      "id": "effectivePotency",
+      "label": "Effective potency",
+      "type": "expression",
+      "expression": "precursorPotency * precursorConversion + activePotency",
+      "unit": "mg/g",
+      "output": false,
+      "explain": "Effective potency = (precursor potency × conversion factor) + active potency"
+    },
+    {
+      "id": "tierMultiplier",
+      "label": "Tier multiplier",
+      "type": "lookup",
+      "ref": "doseTier",
+      "table": {
+        "tier_1": 0.01,
+        "tier_2": 0.025,
+        "tier_3": 0.05,
+        "tier_4": 0.075,
+        "tier_5": 0.1,
+        "tier_6": 0.15,
+        "tier_7": 0.2,
+        "tier_8": 0.3,
+        "tier_9": 0.4,
+        "tier_10": 0.5,
+        "tier_11": 0.6,
+        "tier_12": 0.7,
+        "tier_13": 0.8,
+        "tier_14": 0.85,
+        "tier_15": 0.9,
+        "tier_16": 0.95,
+        "tier_17": 1.0,
+        "tier_18": 1.1
+      },
+      "output": false,
+      "explain": "Look up dose multiplier from selected tier"
+    },
+    {
+      "id": "doseMg",
+      "label": "Dose",
+      "type": "expression",
+      "expression": "tierMultiplier * clientWeight",
+      "unit": "mg",
+      "output": true,
+      "round": { "mode": "halfUp", "decimals": 1 },
+      "explain": "Dose (mg) = tier multiplier × client weight"
+    },
+    {
+      "id": "materialG",
+      "label": "Material to weigh",
+      "type": "expression",
+      "expression": "doseMg / effectivePotency",
+      "unit": "g",
+      "output": true,
+      "round": { "mode": "halfUp", "decimals": 3 },
+      "explain": "Material (g) = dose (mg) ÷ effective potency (mg/g)"
+    }
+  ],
+  "constraints": [
+    {
+      "id": "regulatoryLimit",
+      "type": "range",
+      "ref": "doseMg",
+      "max": "regulatoryMaxMg",
+      "severity": "hardStop",
+      "message": "Calculated dose exceeds state-defined 50 mg regulatory maximum. Do not dispense. Consult supervising clinician."
+    }
+  ],
+  "summaryTemplate": [
+    "Protocol: {{_protocolName}} v{{_protocolVersion}}",
+    "Hash: {{_protocolHash}}",
+    "──────────────────────────────────",
+    "Client weight: {{clientWeight}}",
+    "Precursor potency: {{precursorPotency}}",
+    "Active potency: {{activePotency}}",
+    "Dose tier: {{doseTier}}",
+    "",
+    "Effective potency: {{effectivePotency}}",
+    "Dose: {{doseMg}}",
+    "Material to weigh: {{materialG}}",
+    "──────────────────────────────────",
+    "{{_timestamp}}",
+    "Session: {{_sessionId}}"
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "id": "unit-conversion-lbs",
+  "protocolRef": "dragons-breath-oral@1.0.0",
+  "description": "Weight entered in pounds (154 lb → ~69.85 kg), Tier 9. Verifies unit conversion.",
+  "gates": {
+    "identityVerified": true,
+    "substanceConfirm": "DRAGONS BREATH"
+  },
+  "inputs": {
+    "clientWeight": { "value": 154, "unit": "lb" },
+    "precursorPotency": { "value": 100, "unit": "mg/g" },
+    "activePotency": { "value": 50, "unit": "mg/g" },
+    "doseTier": { "value": "tier_9" }
+  },
+  "expect": {
+    "outputs": {
+      "doseMg": 27.9,
+      "materialG": 0.229
+    },
+    "warnings": [],
+    "hardStops": []
+  }
+}

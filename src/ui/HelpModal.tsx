@@ -92,6 +92,35 @@ export function HelpModal({ open, onClose }: Props) {
           <hr class={styles.hr} />
 
           <section>
+            <h3>Intake Forms</h3>
+            <p>
+              In addition to calculation protocols, the app supports <strong>intake forms</strong> —
+              structured questionnaires that practitioners fill out with clients. Forms produce a
+              copy-pastable text summary for clinical notes.
+            </p>
+            <p>
+              Forms follow a simpler three-screen flow:
+            </p>
+
+            <h4>1. Select</h4>
+            <p>Use the <strong>Forms</strong> tab on the picker screen to choose a form.</p>
+
+            <h4>2. Fill Out</h4>
+            <p>Complete the form's sections. Fields work the same as protocol inputs (text, numbers,
+              dropdowns, etc.). Required fields must be filled before you can generate the summary.</p>
+
+            <h4>3. Output</h4>
+            <p>Review the generated summary text. Use <strong>Copy Summary</strong> to paste into your
+              records system, or <strong>Export JSON</strong> for structured data. You can go back to
+              edit responses without losing your entries.</p>
+
+            <p>Unlike protocols, intake forms involve <strong>no calculations, safety gates, or
+              constraints</strong> — they are purely data-collection tools.</p>
+          </section>
+
+          <hr class={styles.hr} />
+
+          <section>
             <h3>Warnings and Hard Stops</h3>
             <p><strong>Warnings</strong> (amber banner) — a caution threshold was exceeded. The
               summary can still be copied. Use clinical judgment.</p>

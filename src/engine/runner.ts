@@ -283,6 +283,32 @@ function evaluateGates(
 // ─── Step Execution ───────────────────────────────────────────
 
 function executeStep(step: Step, scope: Scope): TranscriptEntry {
+  if (step.type === "lookup") {
+    const refValue = scope.get(step.ref);
+    if (refValue === undefined) {
+      throw new EvalError(
+        `Lookup step '${step.id}' references '${step.ref}' which is not in scope`
+      );
+    }
+    const key = String(refValue);
+    if (!(key in step.table)) {
+      throw new EvalError(
+        `Lookup step '${step.id}': key '${key}' not found in table (available: ${Object.keys(step.table).join(", ")})`
+      );
+    }
+    const result = new Decimal(String(step.table[key]));
+    scope.set(step.id, result);
+
+    return {
+      stepId: step.id,
+      label: step.label,
+      expression: `lookup(${step.ref})`,
+      substituted: `${step.ref} = "${key}" → ${result.toString()}`,
+      result: result.toString(),
+      explain: step.explain,
+    };
+  }
+
   if (step.type === "expression") {
     const ast = parse(step.expression);
     const { value, substituted } = evaluate(ast, scope);

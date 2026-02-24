@@ -1,26 +1,30 @@
 /**
- * Build-time protocol validation, hashing, and registry emission.
+ * Build-time protocol and intake form validation, hashing, and registry emission.
  *
  * Usage: npx tsx build/validate.ts
  *
  * This script:
  * 1. Discovers all *.protocol.json files under protocols/
- * 2. Validates each against the Zod schema
- * 3. Runs build-time semantic checks (name collisions, forward references, etc.)
- * 4. Computes deterministic SHA-256 content hash
- * 5. Emits src/protocols.ts with typed imports and hashes
+ * 2. Discovers all *.intake.json files under forms/
+ * 3. Validates each against the Zod schema
+ * 4. Runs build-time semantic checks (name collisions, forward references, etc.)
+ * 5. Computes deterministic SHA-256 content hash
+ * 6. Emits src/protocols.ts and src/forms.ts with typed imports and hashes
  */
-import { readFileSync, writeFileSync, readdirSync, statSync } from "fs";
+import { readFileSync, writeFileSync, readdirSync, statSync, existsSync } from "fs";
 import { join, relative, basename, dirname } from "path";
 import { createHash } from "crypto";
 import { ProtocolSchema } from "../src/engine/schema";
+import { IntakeFormSchema } from "../src/engine/intake-schema";
 import { parse as parseExpression } from "../src/engine/parser";
 import { canConvert } from "../src/engine/units";
-import type { Protocol, Step, StepBranch } from "../src/engine/types";
+import type { Protocol, IntakeForm, Step, StepBranch } from "../src/engine/types";
 
 const ROOT = join(import.meta.dirname, "..");
 const PROTOCOLS_DIR = join(ROOT, "protocols");
+const FORMS_DIR = join(ROOT, "forms");
 const OUTPUT_FILE = join(ROOT, "src", "protocols.ts");
+const FORMS_OUTPUT_FILE = join(ROOT, "src", "forms.ts");
 
 // ─── Discovery ────────────────────────────────────────────────
 
@@ -136,15 +140,42 @@ function validateSemantics(protocol: Protocol, filePath: string) {
     availableScope.add(step.id);
   }
 
-  // Check 5: All expressions parse
+  // Check 5: All expressions parse + lookup validation
   for (const step of protocol.steps) {
     try {
       if (step.type === "expression") {
         parseExpression(step.expression);
-      } else {
+      } else if (step.type === "conditional") {
         parseExpression(step.condition);
         validateBranchParseable(step.then, `step '${step.id}' then`, errors);
         validateBranchParseable(step.else, `step '${step.id}' else`, errors);
+      } else if (step.type === "lookup") {
+        // ref must be a known scope variable
+        if (!availableScope.has(step.ref)) {
+          errors.push(
+            `Lookup step '${step.id}' references unknown variable '${step.ref}'`
+          );
+        }
+        // If ref is an enum field, validate table coverage
+        const refField = protocol.fields.find((f) => f.id === step.ref);
+        if (refField && refField.type === "enum") {
+          const enumValues = new Set(refField.options.map((o) => o.value));
+          const tableKeys = new Set(Object.keys(step.table));
+          for (const val of enumValues) {
+            if (!tableKeys.has(val)) {
+              errors.push(
+                `Lookup step '${step.id}': enum option '${val}' from field '${step.ref}' has no table entry`
+              );
+            }
+          }
+          for (const key of tableKeys) {
+            if (!enumValues.has(key)) {
+              errors.push(
+                `Lookup step '${step.id}': table key '${key}' does not match any enum option in field '${step.ref}'`
+              );
+            }
+          }
+        }
       }
     } catch (e) {
       errors.push(
@@ -309,10 +340,136 @@ ${entries.join("\n")}
 `;
 }
 
-function toVarName(protocolId: string, version: string): string {
-  const idPart = protocolId.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
+function toVarName(id: string, version: string): string {
+  const idPart = id.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
   const versionPart = "V" + version.replace(/\./g, "_");
   return idPart + versionPart;
+}
+
+// ─── Intake Form Discovery ───────────────────────────────────
+
+interface FormFile {
+  path: string;
+  relativePath: string;
+  data: IntakeForm;
+  hash: string;
+}
+
+function discoverForms(): FormFile[] {
+  if (!existsSync(FORMS_DIR)) return [];
+
+  const results: FormFile[] = [];
+
+  function walk(dir: string) {
+    for (const entry of readdirSync(dir)) {
+      const full = join(dir, entry);
+      if (statSync(full).isDirectory()) {
+        walk(full);
+      } else if (entry.endsWith(".intake.json")) {
+        results.push(processFormFile(full));
+      }
+    }
+  }
+
+  walk(FORMS_DIR);
+  return results;
+}
+
+function processFormFile(filePath: string): FormFile {
+  const raw = readFileSync(filePath, "utf-8");
+  const json = JSON.parse(raw);
+
+  const parsed = IntakeFormSchema.safeParse(json);
+  if (!parsed.success) {
+    const errors = parsed.error.issues
+      .map((i) => `  - ${i.path.join(".")}: ${i.message}`)
+      .join("\n");
+    throw new Error(
+      `Schema validation failed for ${filePath}:\n${errors}`
+    );
+  }
+
+  const form = parsed.data as IntakeForm;
+  validateFormSemantics(form, filePath);
+
+  const hash = computeHash(json);
+
+  return {
+    path: filePath,
+    relativePath: relative(ROOT, filePath),
+    data: form,
+    hash,
+  };
+}
+
+function validateFormSemantics(form: IntakeForm, filePath: string) {
+  const errors: string[] = [];
+
+  // Check 1: No duplicate section IDs
+  checkDuplicates(form.sections.map((s) => s.id), "section", errors);
+
+  // Check 2: No duplicate field IDs across all sections
+  const allFieldIds: string[] = [];
+  for (const section of form.sections) {
+    for (const field of section.fields) {
+      allFieldIds.push(field.id);
+    }
+  }
+  checkDuplicates(allFieldIds, "field", errors);
+
+  // Check 3: summaryTemplate references resolve
+  const fieldIdSet = new Set(allFieldIds);
+  const builtins = new Set([
+    "_formName",
+    "_formVersion",
+    "_formHash",
+    "_sessionId",
+    "_timestamp",
+  ]);
+
+  for (const line of form.summaryTemplate) {
+    const refs = line.matchAll(/\{\{(\w+)\}\}/g);
+    for (const match of refs) {
+      const ref = match[1];
+      if (!builtins.has(ref) && !fieldIdSet.has(ref)) {
+        errors.push(
+          `Summary template references unknown field '${ref}'`
+        );
+      }
+    }
+  }
+
+  if (errors.length > 0) {
+    throw new Error(
+      `Semantic validation failed for ${filePath}:\n${errors.map((e) => `  - ${e}`).join("\n")}`
+    );
+  }
+}
+
+// ─── Form Registry Generation ────────────────────────────────
+
+function generateFormRegistry(forms: FormFile[]): string {
+  const imports: string[] = [];
+  const entries: string[] = [];
+
+  for (const form of forms) {
+    const varName = toVarName(form.data.formId, form.data.version);
+    const importPath = `../${form.relativePath}`;
+    imports.push(`import ${varName} from '${importPath}';`);
+    entries.push(
+      `  { ...${varName} as unknown as IntakeForm, _hash: '${form.hash}' },`
+    );
+  }
+
+  return `// AUTO-GENERATED BY build/validate.ts — DO NOT EDIT
+import type { IntakeForm, ValidatedIntakeForm } from './engine/types';
+
+${imports.join("\n")}
+
+export const forms: ValidatedIntakeForm[] = [
+${entries.join("\n")}
+];
+`;
 }
 
 // ─── Main ─────────────────────────────────────────────────────
@@ -336,6 +493,25 @@ function main() {
   const code = generateRegistry(protocols);
   writeFileSync(OUTPUT_FILE, code, "utf-8");
   console.log(`  ✓ ${protocols.length} protocol(s) registered`);
+
+  // ─── Forms ─────────────────────────────────────────────────
+  console.log("\nDiscovering intake forms...");
+  const forms = discoverForms();
+
+  if (forms.length === 0) {
+    console.log("  (none found)");
+  } else {
+    for (const form of forms) {
+      console.log(
+        `  ✓ ${form.data.formId}@${form.data.version} (${form.hash.slice(0, 23)}...)`
+      );
+    }
+  }
+
+  console.log(`\nGenerating ${relative(ROOT, FORMS_OUTPUT_FILE)}...`);
+  const formCode = generateFormRegistry(forms);
+  writeFileSync(FORMS_OUTPUT_FILE, formCode, "utf-8");
+  console.log(`  ✓ ${forms.length} form(s) registered`);
 
   console.log("\nBuild validation complete.");
 }

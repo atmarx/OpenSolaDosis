@@ -60,7 +60,7 @@ const StringFieldSchema = z.object({
   helpText: z.string().optional(),
 });
 
-const FieldSchema = z.discriminatedUnion("type", [
+export const FieldSchema = z.discriminatedUnion("type", [
   NumberFieldSchema,
   IntegerFieldSchema,
   BooleanFieldSchema,
@@ -143,9 +143,21 @@ const ConditionalStepSchema = z.object({
   explain: z.string(),
 });
 
+const LookupStepSchema = z.object({
+  id: z.string(),
+  label: z.string(),
+  type: z.literal("lookup"),
+  ref: z.string(),
+  table: z.record(z.string(), z.number()),
+  unit: z.string().optional(),
+  output: z.boolean(),
+  explain: z.string(),
+});
+
 const StepSchema = z.discriminatedUnion("type", [
   ExpressionStepSchema,
   ConditionalStepSchema,
+  LookupStepSchema,
 ]);
 
 // ─── Constraints ──────────────────────────────────────────────

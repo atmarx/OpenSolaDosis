@@ -15,10 +15,12 @@ import type { Protocol, TestVector, ScopeValue } from "./types";
 
 import grapeProtocol from "../../protocols/grape-juice-oral/v1.0.0.protocol.json";
 import pomProtocol from "../../protocols/pomegranate-juice-oral/v1.0.0.protocol.json";
+import dragonsBreathProtocol from "../../protocols/dragons-breath-oral/v1.0.0.protocol.json";
 
 const protocols: Record<string, Protocol> = {
   "grape-juice-oral@1.0.0": grapeProtocol as unknown as Protocol,
   "pomegranate-juice-oral@1.0.0": pomProtocol as unknown as Protocol,
+  "dragons-breath-oral@1.0.0": dragonsBreathProtocol as unknown as Protocol,
 };
 
 // ─── Test vector imports ──────────────────────────────────────
@@ -46,6 +48,13 @@ import pomSeniorSyrup from "../../protocols/pomegranate-juice-oral/tests/senior-
 import pomUnitConv from "../../protocols/pomegranate-juice-oral/tests/unit-conversion-lbs.test.json";
 import pomWarning from "../../protocols/pomegranate-juice-oral/tests/warning-only.test.json";
 
+// Dragon's Breath vectors
+import dbBaseline from "../../protocols/dragons-breath-oral/tests/baseline-70kg-tier8.test.json";
+import dbUnitConv from "../../protocols/dragons-breath-oral/tests/unit-conversion-lbs.test.json";
+import dbMicrodose from "../../protocols/dragons-breath-oral/tests/microdose-tier1.test.json";
+import dbHardstop from "../../protocols/dragons-breath-oral/tests/regulatory-hardstop.test.json";
+import dbGateAttest from "../../protocols/dragons-breath-oral/tests/gate-fail-attestation.test.json";
+
 const allVectors: TestVector[] = [
   grapeBaseline,
   grapeBoundaryAt,
@@ -66,6 +75,11 @@ const allVectors: TestVector[] = [
   pomSeniorSyrup,
   pomUnitConv,
   pomWarning,
+  dbBaseline,
+  dbUnitConv,
+  dbMicrodose,
+  dbHardstop,
+  dbGateAttest,
 ] as unknown as TestVector[];
 
 // ─── Comparison helper ────────────────────────────────────────
