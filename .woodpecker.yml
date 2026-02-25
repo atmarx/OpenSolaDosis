@@ -1,26 +1,32 @@
 steps:
   - name: install
     image: node:20-alpine
+    environment:
+      npm_config_cache: /cache/npm
     commands:
       - npm ci
     volumes:
-      - /opt/cache/npm:/root/.npm
+      - /opt/cache/npm:/cache/npm
 
   - name: test
     image: node:20-alpine
+    environment:
+      npm_config_cache: /cache/npm
     commands:
       - npm test
     volumes:
-      - /opt/cache/npm:/root/.npm
+      - /opt/cache/npm:/cache/npm
     depends_on:
       - install
 
   - name: build
     image: node:20-alpine
+    environment:
+      npm_config_cache: /cache/npm
     commands:
       - npm run build
     volumes:
-      - /opt/cache/npm:/root/.npm
+      - /opt/cache/npm:/cache/npm
     depends_on:
       - test
 
