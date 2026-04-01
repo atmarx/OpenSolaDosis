@@ -1,6 +1,6 @@
-Sweet. Let’s write a spec that (1) is implementable, (2) stays stateless/no-PHI, (3) is protocol-driven + immutable, and (4) ships with **Grape Juice (oral)** + **Pomegranate Juice (oral)** demo protocols that exercise every feature.
+Let’s write a spec that (1) is implementable, (2) stays stateless/no-PHI, (3) is protocol-driven + immutable, and (4) ships with **Grape Juice (oral)** + **Pomegranate Juice (oral)** demo protocols that exercise every feature.
 
-I’m going to phrase this like a mini “engineering PRD + technical spec” you can hand straight to Codex (or your own brain).
+I’m going to phrase this like a mini “engineering PRD + technical spec” you can hand straight to your coder (or your own brain).
 
 ---
 
