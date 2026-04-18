@@ -1,3 +1,6 @@
+when:
+  - event: push
+
 steps:
   - name: install
     image: node:20-alpine
@@ -48,6 +51,7 @@ steps:
       - /var/run/docker.sock:/var/run/docker.sock
       - /opt/projects:/projects
     when:
-      branch: main
+      - event: push
+        branch: main
     depends_on:
       - build
