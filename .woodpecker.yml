@@ -43,8 +43,20 @@ steps:
       - git config --global --add safe.directory /projects/${CI_REPO_NAME}
       - git remote set-url origin ${CI_REPO_CLONE_URL}
       - git fetch origin
+      # Fleet deploy standard (2026-08-10): never converge over a hot-patched
+      # host tree.  Clean -> sync as before; dirty -> refuse with the diff in
+      # the log so the edit is committed or discarded deliberately.  Untracked
+      # files never block.  Precedent: mydoulapage 00c6072.
+      - |
+        if ! git diff --quiet || ! git diff --cached --quiet; then
+          echo "DEPLOY REFUSED: tracked files in $(pwd) were edited on the host."
+          echo "Commit the change (or git checkout -- <file> to discard) and re-run."
+          git status --short
+          git diff HEAD
+          exit 1
+        fi
       - git checkout ${CI_COMMIT_BRANCH}
-      - git pull origin ${CI_COMMIT_BRANCH}
+      - git reset --hard origin/${CI_COMMIT_BRANCH}
       - docker compose -f compose.yml -f compose.staging.yml up -d --build
       - docker image prune -f
     volumes:
