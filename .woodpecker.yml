@@ -1,5 +1,10 @@
+# push   → install, test, build; main also deploys staging on the homelab.
+# tag    → install, test, build, then publish-image + deploy-production to the
+#          public droplet (opensoladosis.projects.xram.net).  Tag to release:
+#          git tag v0.1.1 && git push origin v0.1.1
 when:
   - event: push
+  - event: tag
 
 steps:
   - name: install
@@ -67,3 +72,39 @@ steps:
         branch: main
     depends_on:
       - build
+
+  # Release image, tagged with the git tag.  Tag builds only — nothing else
+  # consumes the image, so push builds don't pay for a registry upload.
+  - name: publish-image
+    image: docker:cli
+    environment:
+      GITEA_TOKEN:
+        from_secret: gitea_token
+    commands:
+      - echo "$GITEA_TOKEN" | docker login -u ${CI_REPO_OWNER} --password-stdin git.dev.xram.net
+      - docker build -t git.dev.xram.net/${CI_REPO}:${CI_COMMIT_TAG} .
+      - docker push git.dev.xram.net/${CI_REPO}:${CI_COMMIT_TAG}
+      - docker image prune -f || true
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    when:
+      - event: tag
+    depends_on:
+      - build
+
+  # All logic is in the script; the droplet is named only by the secrets, so
+  # moving hosts means swapping these two lines and a CNAME.
+  - name: deploy-production
+    image: alpine:latest
+    environment:
+      DROPLET_SSH_KEY:
+        from_secret: droplet02_ssh_key
+      DROPLET_HOSTINFO:
+        from_secret: droplet02_hostinfo
+    commands:
+      - apk add --no-cache openssh-client
+      - sh scripts/deploy-production.sh
+    when:
+      - event: tag
+    depends_on:
+      - publish-image

@@ -1,0 +1,26 @@
+# opensoladosis — public "lived example" at opensoladosis.projects.xram.net
+#
+# Runs on the droplet named by the droplet02_hostinfo secret (xdroplet02 as of
+# 2026-09-24).  Publishes loopback only: the droplet's shared Caddy owns TLS
+# and the hostname.  That block lives in droplet-infra's sites/projects.caddy
+# (one wildcard cert for every *.projects.xram.net demo) — this project never
+# ships its own .caddy file.
+#
+# IMAGE_TAG comes from .env next to this file, written by
+# scripts/deploy-production.sh on every release, so a hand-run
+# `docker compose up -d` on the droplet keeps the pinned version.
+
+name: opensoladosis
+
+services:
+  app:
+    image: git.dev.xram.net/atmarx/opensoladosis:${IMAGE_TAG:?IMAGE_TAG unset — see .env}
+    container_name: opensoladosis-prod
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3050:3000"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
