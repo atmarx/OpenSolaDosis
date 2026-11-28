@@ -8,6 +8,29 @@ Clinical calculators are everywhere, but they tend to be opaque (hiding their ma
 
 See [docs/origin-story.md](docs/origin-story.md) for the full origin story.
 
+## Status
+
+**Live demo:** <https://opensoladosis.projects.xram.net> — the open-source build with its demo protocols, for anyone curious what a hashed, transcript-showing calculator looks like.  It is not a clinical tool, and the page says so.
+
+**What's real:** the engine.  Expression parser, Decimal.js arithmetic, USP \<1160\> rounding, gates, lookup tables, constraints, build-time validation and SHA-256 protocol hashing, intake forms, printable transcripts.  136 tests cover the engine and every protocol's test vectors.
+
+**What isn't yet:** a clinic.  No institution runs it against protocols of its own.  The first real adaptation is waiting on a clinical partner — until then, everything you can select is a demo.
+
+## Where It Runs
+
+| Environment | URL | How it gets there |
+|---|---|---|
+| **Production** (public demo) | <https://opensoladosis.projects.xram.net> | Push a `v*` tag.  CI tests and builds, publishes `git.dev.xram.net/atmarx/opensoladosis:<tag>`, then `scripts/deploy-production.sh` pins that tag on the droplet behind its shared Caddy. |
+| **Staging** (homelab) | <https://opensoladosis.dev.xram.net> | Every push to `main` rebuilds it (`compose.yml` + `compose.staging.yml`). |
+
+CI is Woodpecker (`.woodpecker.yml`).  Tests gate both paths — a red test never ships.  To release:
+
+```bash
+git tag v0.1.1 && git push origin v0.1.1
+```
+
+Source of truth is the Gitea repo; [GitHub](https://github.com/atmarx/OpenSolaDosis) is a mirror, updated by hand.
+
 ## How It Works
 
 ```
@@ -35,15 +58,19 @@ User selects protocol  →  Safety gates  →  Calculator  →  Results + transc
 
 ## Demo Protocols
 
-The open-source distribution ships with three demo protocols that exercise every engine feature using fictional beverages (not medical substances):
+The open-source distribution ships with three demo protocols that together exercise every engine feature:
 
 | Protocol | Exercises |
 |---|---|
 | **Grape Juice (Oral)** | Gates (boolean + attestation), unit conversion, conditional branching, warning + hard stop constraints |
 | **Pomegranate Juice (Oral)** | Lookup tables, age-based adjustments, multi-serving calculations |
-| **Dragon's Breath (Oral)** | Tiered lookup (8 tiers), regulatory constraints, microdosing edge cases |
+| **Dragon's Breath (Oral)** | Tiered lookup (18 tiers), two-potency conversion, hard stop constraint, microdosing edge cases |
 
-Each protocol includes test vectors that run during the build.
+Each protocol includes test vectors that run during the build.  There's also one intake form (**Juice Request Intake**) under the Forms tab.
+
+### The demo notice
+
+`meta.json` holds per-deployment branding.  Its `notice` field renders a banner above every screen (and on printouts) — in this repo it says the tool is a demonstration, not for clinical use.  An institution running its own validated protocols can set it to `""` to hide it, or to its own wording.
 
 ## Quick Start
 
@@ -54,7 +81,7 @@ npm run build     # validate → typecheck → bundle
 npm run dev       # dev server with hot reload
 ```
 
-The production build emits a static bundle to `dist/` — serve it with any web server.  A `Dockerfile` and `nginx.conf` are included as reference.
+Needs Node ^20.19 or ≥22.12 (Vite 8).  The production build emits a static bundle to `dist/` — serve it with any web server.  The `Dockerfile` builds it and serves it from nginx on port 3000; that's the image CI ships.
 
 ## Documentation
 
@@ -71,14 +98,14 @@ Open Sola Dosis is designed to qualify as **Non-Device Clinical Decision Support
 
 ## Disclaimers
 
-- **This is not medical software.**  The demo protocols calculate fictional beverage servings, not medication doses.
+- **This is not medical software.**  The demo protocols exist to exercise the engine.  Their numbers are not medical guidance.
 - **No clinical protocols are included.**  Institutions must author, validate, and take responsibility for their own protocols.
 - **No warranty.**  See the [LICENSE](LICENSE) for details.
 - **The tool makes no clinical decisions.**  It evaluates expressions defined in protocol JSON and shows its work.  Clinical judgment remains with the clinician.
 
 ## Tech Stack
 
-TypeScript (strict), Vite, Preact, Decimal.js, Zod, CSS Modules.  ~4,600 lines of source.  36.5 KB gzipped JS bundle.
+TypeScript (strict), Vite 8, Preact 11, Decimal.js, Zod 4, CSS Modules, Vitest.  ~3,900 lines of non-test source.  ~35.5 KB gzipped JS bundle.
 
 ## Built With AI
 
