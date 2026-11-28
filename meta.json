@@ -2,5 +2,6 @@
   "appName": "Open Sola Dosis",
   "appTagline": "Clinical Calculation Tool",
   "orgName": "",
-  "orgUrl": ""
+  "orgUrl": "",
+  "notice": "Demonstration only — not for clinical use.  The protocols here are examples for exercising the engine, not medical guidance."
 }

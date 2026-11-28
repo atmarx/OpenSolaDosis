@@ -117,6 +117,12 @@ export function App() {
 
       {/* Main Content */}
       <div class={styles.container}>
+        {meta.notice && (
+          <div class={styles.notice} role="note">
+            {meta.notice}
+          </div>
+        )}
+
         <div class={styles.card} key={screen.type}>
           {/* Header */}
           <div class={styles.header}>
