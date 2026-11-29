@@ -25,7 +25,8 @@ export function Calculator({ protocol, gateResponses, onResult, onBack }: Props)
         const gateValue = findGateValue(protocol, field.id, gateResponses);
         initial[field.id] = {
           value: gateValue !== undefined ? String(gateValue) : "",
-          unit: field.type === "number" ? field.allowedUnits?.[0] || field.unit : undefined,
+          // Default to the canonical unit: that's the unit the gate asked in.
+          unit: field.type === "number" ? field.unit : undefined,
         };
       } else if (field.type === "boolean") {
         initial[field.id] = { value: "" };
@@ -57,13 +58,11 @@ export function Calculator({ protocol, gateResponses, onResult, onBack }: Props)
       if (!state || (!field.required && !state.value.trim())) continue;
 
       if (field.type === "number" || field.type === "integer") {
-        const num = parseFloat(state.value);
-        if (isNaN(num)) {
-          setError(`Invalid number for ${field.label}`);
-          return;
-        }
+        // Hand the engine the literal text: it parses to Decimal directly,
+        // so no native float ever touches the value.  Range, integer and
+        // unit checks are the engine's job, not the browser's.
         fieldInputs[field.id] = {
-          value: num,
+          value: state.value,
           unit: state.unit || (field.type === "number" ? field.unit : undefined),
         };
       } else if (field.type === "boolean") {
@@ -151,11 +150,11 @@ function findGateValue(
   protocol: ValidatedProtocol,
   fieldId: string,
   gateResponses: Record<string, boolean | string | number>,
-): number | undefined {
+): string | undefined {
   for (const gate of protocol.gates) {
     if (gate.type === "numberCompare" && gate.fieldRef === fieldId) {
       const val = gateResponses[gate.id];
-      if (typeof val === "number") return val;
+      if (typeof val === "number" || typeof val === "string") return String(val);
     }
   }
   return undefined;

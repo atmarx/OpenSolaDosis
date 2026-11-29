@@ -1,5 +1,6 @@
 import { useState, useMemo } from "preact/hooks";
 import type { ValidatedProtocol, Field } from "../engine/types";
+import { toDecimal } from "../engine/decimal";
 import shared from "./shared.module.css";
 
 interface Props {
@@ -31,18 +32,27 @@ export function Gates({ protocol, onPass, onBack }: Props) {
   const gateStatuses = useMemo(() => {
     return protocol.gates.map((gate) => {
       if (gate.type === "numberCompare") {
+        // Preview only — the engine re-checks this gate against the field
+        // as finally entered (in whatever unit) and that result is binding.
         const fieldVal = fieldValues[gate.fieldRef];
         if (!fieldVal) return "pending" as const;
-        const num = parseFloat(fieldVal);
-        if (isNaN(num)) return "pending" as const;
-        switch (gate.operator) {
-          case "<": return num < gate.value ? "pass" as const : "fail" as const;
-          case ">": return num > gate.value ? "pass" as const : "fail" as const;
-          case "<=": return num <= gate.value ? "pass" as const : "fail" as const;
-          case ">=": return num >= gate.value ? "pass" as const : "fail" as const;
-          case "==": return num === gate.value ? "pass" as const : "fail" as const;
-          case "!=": return num !== gate.value ? "pass" as const : "fail" as const;
+        let num;
+        try {
+          num = toDecimal(fieldVal, gate.fieldRef);
+        } catch {
+          return "pending" as const;
         }
+        const ok = (() => {
+          switch (gate.operator) {
+            case "<": return num.lt(gate.value);
+            case ">": return num.gt(gate.value);
+            case "<=": return num.lte(gate.value);
+            case ">=": return num.gte(gate.value);
+            case "==": return num.eq(gate.value);
+            case "!=": return !num.eq(gate.value);
+          }
+        })();
+        return ok ? "pass" as const : "fail" as const;
       }
 
       const response = state[gate.id];
@@ -66,7 +76,7 @@ export function Gates({ protocol, onPass, onBack }: Props) {
     const responses: Record<string, boolean | string | number> = {};
     for (const gate of protocol.gates) {
       if (gate.type === "numberCompare") {
-        responses[gate.id] = parseFloat(fieldValues[gate.fieldRef] || "0");
+        responses[gate.id] = fieldValues[gate.fieldRef] ?? "";
       } else {
         responses[gate.id] = state[gate.id] as boolean | string;
       }
@@ -130,7 +140,7 @@ export function Gates({ protocol, onPass, onBack }: Props) {
               <input
                 type="number"
                 class={shared.input}
-                placeholder={`${field.label}${field.type === "number" || field.type === "integer" ? ` (${(field as { unit?: string }).unit || ""})` : ""}`}
+                placeholder={`${field.label} (${gate.unit})`}
                 value={fieldValues[field.id] || ""}
                 min={(field as { min?: number }).min}
                 max={(field as { max?: number }).max}

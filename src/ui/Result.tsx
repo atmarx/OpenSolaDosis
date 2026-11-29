@@ -1,5 +1,6 @@
 import { useState, useMemo } from "preact/hooks";
-import Decimal from "../engine/decimal";
+import Decimal, { display } from "../engine/decimal";
+import { buildRecord, isWithheld } from "../engine/record";
 import type { ValidatedProtocol, RunResult, ScopeValue } from "../engine/types";
 import styles from "./Result.module.css";
 import shared from "./shared.module.css";
@@ -12,7 +13,7 @@ interface Props {
 }
 
 function formatScopeValue(v: ScopeValue): string {
-  if (v instanceof Decimal) return v.toString();
+  if (v instanceof Decimal) return display(v);
   return String(v);
 }
 
@@ -20,11 +21,9 @@ export function Result({ protocol, result, onNewCalculation, onStartOver }: Prop
   const [copied, setCopied] = useState(false);
   const [showTranscript, setShowTranscript] = useState(false);
 
-  const hasHardStops = result.hardStops.length > 0;
+  const hasHardStops = isWithheld(result);
 
-  const summaryText = useMemo(() => {
-    return buildSummary(protocol, result);
-  }, [protocol, result]);
+  const summaryText = useMemo(() => buildRecord(protocol, result), [protocol, result]);
 
   const handleCopy = async () => {
     try {
@@ -49,6 +48,8 @@ export function Result({ protocol, result, onNewCalculation, onStartOver }: Prop
   const handleExportJSON = () => {
     const data = {
       ...result,
+      withheld: hasHardStops,
+      record: summaryText,
       outputs: Object.fromEntries(
         Object.entries(result.outputs).map(([k, v]) => [k, formatScopeValue(v)])
       ),
@@ -109,11 +110,12 @@ export function Result({ protocol, result, onNewCalculation, onStartOver }: Prop
         <button
           class={styles.copyBtn}
           onClick={handleCopy}
-          disabled={hasHardStops}
           data-copied={copied ? "true" : undefined}
-          title={hasHardStops ? "Copy disabled due to hard stop" : "Copy summary to clipboard"}
+          title={hasHardStops
+            ? "Copies the record of the refusal. Outputs are withheld."
+            : "Copy the full calculation record to the clipboard"}
         >
-          {copied ? "Copied" : "Copy Summary"}
+          {copied ? "Copied" : hasHardStops ? "Copy Hard-Stop Record" : "Copy Record"}
         </button>
         <button class={styles.exportBtn} onClick={handleExportJSON}>
           Export JSON
@@ -157,6 +159,13 @@ export function Result({ protocol, result, onNewCalculation, onStartOver }: Prop
 
       {showTranscript && (
         <div class={styles.transcriptList}>
+          {result.conversions.map((c) => (
+            <div key={`conv-${c.fieldId}`} class={styles.transcriptEntry}>
+              <div class={styles.entryLabel}>{c.label}<span class={styles.entryBranch}>unit conversion</span></div>
+              <div class={styles.entryFormula}>{c.enteredValue} {c.enteredUnit} × {c.factor}</div>
+              <div class={styles.entryResult}>= {c.convertedValue} {c.canonicalUnit}</div>
+            </div>
+          ))}
           {result.transcript.map((entry) => (
             <div key={entry.stepId} class={styles.transcriptEntry}>
               <div class={styles.entryLabel}>
@@ -193,86 +202,4 @@ export function Result({ protocol, result, onNewCalculation, onStartOver }: Prop
       </div>
     </div>
   );
-}
-
-// ─── Summary Builder ──────────────────────────────────────────
-
-function buildSummary(protocol: ValidatedProtocol, result: RunResult): string {
-  if (protocol.summaryTemplate) {
-    return protocol.summaryTemplate
-      .map((line) =>
-        line.replace(/\{\{(\w+)\}\}/g, (_, key) => {
-          return resolveTemplateVar(key, protocol, result);
-        })
-      )
-      .join("\n");
-  }
-
-  // Default summary format
-  const lines: string[] = [
-    `Protocol: ${protocol.metadata.displayName} v${protocol.version}`,
-    `Hash: ${result.protocolHash.slice(0, 23)}`,
-    "\u2500".repeat(34),
-    "Inputs:",
-  ];
-
-  for (const field of protocol.fields) {
-    const fieldInput = result.fieldInputs[field.id];
-    if (fieldInput) {
-      const unit = fieldInput.unit || "";
-      lines.push(`  ${field.label}: ${fieldInput.value} ${unit}`.trimEnd());
-    }
-  }
-
-  lines.push("", "Outputs:");
-  for (const step of protocol.steps) {
-    if (step.output) {
-      const val = result.outputs[step.id];
-      if (val !== undefined) {
-        const unit = step.unit || "";
-        lines.push(`  ${step.label}: ${formatScopeValue(val)} ${unit}`.trimEnd());
-      }
-    }
-  }
-
-  lines.push("\u2500".repeat(34));
-  lines.push(result.timestamp);
-  lines.push(`Session: ${result.sessionId}`);
-
-  return lines.join("\n");
-}
-
-function resolveTemplateVar(
-  key: string,
-  protocol: ValidatedProtocol,
-  result: RunResult
-): string {
-  switch (key) {
-    case "_protocolName":
-      return protocol.metadata.displayName;
-    case "_protocolVersion":
-      return protocol.version;
-    case "_protocolHash":
-      return result.protocolHash.slice(0, 23);
-    case "_sessionId":
-      return result.sessionId;
-    case "_timestamp":
-      return result.timestamp;
-    default: {
-      // Check outputs first, then intermediates
-      const val = result.outputs[key] ?? result.intermediates[key];
-      if (val !== undefined) {
-        const step = protocol.steps.find((s) => s.id === key);
-        const unit = step?.unit || "";
-        return `${formatScopeValue(val)} ${unit}`.trimEnd();
-      }
-      // Check field inputs
-      const fieldInput = result.fieldInputs[key];
-      if (fieldInput) {
-        const unit = fieldInput.unit || "";
-        return `${fieldInput.value} ${unit}`.trimEnd();
-      }
-      return `{{${key}}}`;
-    }
-  }
 }
