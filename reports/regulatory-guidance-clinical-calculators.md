@@ -1,560 +1,514 @@
-# Regulatory and Engineering Guidance for Non-PHI Clinical Calculation Software
+# Regulatory and Engineering Guidance for Clinical Dose-Calculation Software
 
-**Audience:** Software developers, researchers, and technical leads building browser-based or standalone clinical calculators, dosing tools, and decision-support applets that do not store Protected Health Information (PHI).
+**Last updated:** November 2026
 
-**Scope:** This document covers the regulatory landscape, audit trail requirements, expression engine safety, floating-point arithmetic concerns, and validation standards relevant to stateless clinical calculation tools used in US healthcare settings.
+**Provenance:** Researched and drafted with AI assistance (Claude, Anthropic) and reviewed against primary sources.  The evidence trail (citation checks, literature review, red-team reports) is in [`reports/review-2026-11/`](review-2026-11/).
 
-**Last updated:** February 2026
-
----
-
-## Table of Contents
-
-1. [Why This Document Exists](#1-why-this-document-exists)
-2. [Regulatory Classification: Is Your Tool a Medical Device?](#2-regulatory-classification-is-your-tool-a-medical-device)
-3. [Audit Trail and Record-Keeping Standards](#3-audit-trail-and-record-keeping-standards)
-4. [Timestamp, Provenance, and Integrity Standards](#4-timestamp-provenance-and-integrity-standards)
-5. [Arithmetic Safety: Floating-Point and Rounding](#5-arithmetic-safety-floating-point-and-rounding)
-6. [Expression Engine Safety](#6-expression-engine-safety)
-7. [Validation and Testing Standards](#7-validation-and-testing-standards)
-8. [Controlled Substance Considerations](#8-controlled-substance-considerations)
-9. [Architecture Recommendations](#9-architecture-recommendations)
-10. [Summary Decision Matrix](#10-summary-decision-matrix)
-11. [Sources](#11-sources)
+**Demo:** The OpenSolaDosis demo at <https://opensoladosis.projects.xram.net> runs fictional protocols.  It is a demonstration, not for clinical use.
 
 ---
 
-## 1. Why This Document Exists
+In November 2023 Insulet opened a Class 1 recall, FDA's most serious category, of the Android app that drives its Omnipod 5 insulin pump.  The bolus calculator "is not recording the decimal point if it is the first value entered when changing a bolus dose.  This may lead to an over-delivery of insulin."  Type `.5`, get 5.  No floating-point bug, no exotic arithmetic.  One keystroke went missing between the screen and the formula.
 
-Clinical calculators occupy an unusual regulatory position. They are not Electronic Health Records. They are not (usually) medical devices. They often store no patient data at all. Yet their outputs directly inform clinical decisions -- doses administered, preparations compounded, treatments selected.
+This document is for engineers and clinical informaticists who build or evaluate dose-calculation tools: software that turns a weight, a concentration and a protocol into a number someone will draw up and give.  It covers how those tools are classified in the US, EU and UK, what records their output has to support, where they actually fail, and what we learned building one, OpenSolaDosis, a substance-agnostic engine that runs dosing protocols written as JSON.
 
-This creates a gap: developers building these tools often assume that because the tool stores no PHI, no regulatory considerations apply. This is incorrect. While the tool itself may fall outside most regulatory frameworks, **its output becomes part of the clinical record** the moment a practitioner pastes it into an EHR, prints it, or acts on it. The output must therefore be designed to support the regulatory obligations of the clinical environment where it is used.
+It is not legal advice.  It's a practitioner's reading of primary sources, cited so you can check it.  Whether a tool is a medical device is a determination someone at your institution has to make, ideally with regulatory counsel.
 
-This document provides practical guidance for developers navigating this landscape.
+## Contents
 
----
-
-## 2. Regulatory Classification: Is Your Tool a Medical Device?
-
-### 2.1 The FDA's Clinical Decision Support Framework
-
-The FDA regulates Clinical Decision Support (CDS) software under the framework established by the **21st Century Cures Act** (Section 520(o)(1)(E) of the FD&C Act). The controlling guidance document is the **FDA Revised CDS Guidance (January 2026)**.
-
-Software is excluded from the definition of "device" (classified as **Non-Device CDS**) if it meets **all four criteria**:
-
-| Criterion | Requirement | What It Means for Calculators |
-|-----------|------------|-------------------------------|
-| 1 | Does not acquire, process, or analyze medical images or signals | Calculators that take discrete inputs (weight, lab values) pass this criterion. Tools processing ECG waveforms, imaging data, or continuous monitoring signals do not. |
-| 2 | Intended for displaying, analyzing, or printing medical information | Calculation results based on patient parameters qualify. The 2026 guidance broadened this -- information need only be relevant to patient care and supported by "well-understood and accepted sources." |
-| 3 | Intended for supporting (not replacing) an HCP's decision | The tool provides calculation results; the clinician decides what to do with them. The 2026 update exercises enforcement discretion for single-output recommendations, eliminating the old pressure to artificially present multiple options. |
-| 4 | Enables the HCP to independently review the basis for the output | **This is the key criterion for calculators.** The clinician must be able to see *how* the result was derived -- the formula, the substituted values, the logic. A "show your work" transcript directly satisfies this. |
-
-**Practical implications:**
-
-- A calculator that takes weight and concentration, applies a formula, and shows the formula alongside the result is in strong position for the Non-Device CDS exclusion.
-- A tool that applies clinical branching logic (e.g., "for patients under 60 kg, use the reduced protocol") begins to look more like a recommender. The key defense is transparency: if the clinician can see the branching logic and independently evaluate it, Criterion 4 is likely satisfied.
-- **Opaque or black-box algorithms** are unlikely to qualify. If your tool uses ML models, proprietary scoring, or any logic that cannot be shown to the clinician in plain language, you may fall into Device CDS territory.
-
-### 2.2 What Happens If Your Tool IS a Medical Device?
-
-If the CDS exclusion does not apply, the tool is regulated as Software as a Medical Device (SaMD). This triggers:
-
-- **IEC 62304** compliance (medical device software lifecycle standard)
-- **Safety classification** (Class A/B/C based on injury potential)
-- For dosing calculations affecting treatment decisions: likely **Class C** (death or serious injury possible), requiring the full IEC 62304 process suite
-- Potential **510(k)** or **De Novo** FDA submission requirements
-- Mandatory **Quality Management System** (ISO 13485)
-- Integration with **ISO 14971** risk management
-
-This is a dramatically different (and more expensive) regulatory posture. The architectural choices described in this document are designed to keep tools on the Non-Device CDS side of the line.
-
-### 2.3 IEC 62304: Worth Following Even When Not Required
-
-IEC 62304 technically applies only to medical device software. However, as AAMI notes: "wise health software developers use an accepted health software standard when developing health software, as doing so will obviate the need for a lot of work when the software crosses that boundary and becomes a medical device."
-
-Key IEC 62304 practices that cost little to adopt voluntarily:
-
-- **Requirements documentation** (your protocol/formula definitions serve this role)
-- **Verification through test cases** (test vectors for every calculation path)
-- **Traceability** (linking requirements to tests)
-- **Version control and change management** (immutable confirmed versions, superseded by new versions)
-
-### 2.4 The EU MDR Perspective
-
-The European Medical Device Regulation (EU MDR 2017/745) takes a **more aggressive stance** on software classification than the FDA. Tools that provide "information which is used to take decisions with diagnosis or therapeutic purposes" may be classified as medical devices under the EU MDR even if they qualify for the US CDS exclusion. If your tool will be used in EU jurisdictions, consult with EU regulatory counsel.
+1. [Why calculators, and why caution](#1-why-calculators-and-why-caution)
+2. [Is it a medical device? The US answer](#2-is-it-a-medical-device-the-us-answer)
+3. [Outside the US](#3-outside-the-us)
+4. [Records the output has to support](#4-records-the-output-has-to-support)
+5. [Provenance and integrity](#5-provenance-and-integrity)
+6. [Where calculation software actually fails](#6-where-calculation-software-actually-fails)
+7. [Expression engine safety](#7-expression-engine-safety)
+8. [Validation and testing](#8-validation-and-testing)
+9. [Controlled substances](#9-controlled-substances)
+10. [Architecture recommendations](#10-architecture-recommendations)
+11. [What our own red team found](#11-what-our-own-red-team-found)
+12. [Decision matrix](#12-decision-matrix)
+13. [Closing](#13-closing)
+14. [Sources](#14-sources)
 
 ---
 
-## 3. Audit Trail and Record-Keeping Standards
+## 1. Why calculators, and why caution
 
-### 3.1 The Core Principle
+Calculators aren't EHRs.  Many aren't devices, and many store nothing.  But the number goes into a chart, onto a label, into a syringe.  Once a clinician pastes, prints or acts on it, it lives under the rules of the place where it's used, and the tool has to be built for that even when no rule names it.
 
-Your tool may store nothing. But its output enters systems that are heavily regulated. Design your output to support the compliance obligations of those systems.
+The case for calculators is real.  Of 696 prescribing errors with potential for harm, 17.5% involved "use of calculations, decimal points, or unit and rate expression factors" (Lesar, Briceland and Stein, JAMA 1997).  Among 200 errors that involved dosage equations, "errors in decimal point placement, mathematical calculation, or expression of dosage regimen accounted for 59.5%" (Lesar 1998).  That's 59.5% of errors that already involved an equation, not of all dosing errors.  Pediatric residents tested with calculators allowed still made tenfold errors, and one made a thousandfold error (Glover 2002).  Computer-calculated doses cut a pediatric prescribing error rate from 28.2% to 12.6% (Kirk 2005).
 
-### 3.2 Joint Commission Documentation Standards
+So is the case for caution.  Computerizing a calculation moves errors as well as removing them.  One order-entry system "facilitated 22 types of medication error risks" (Koppel 2005).  Testers got 79.5% of deliberately erroneous orders into 13 systems (Schiff 2015).  In a PICU, order entry alone barely moved the error rate (5.5% to 5.3%) and "new types" of errors appeared; weight-based dose limits are what cut potential adverse drug events from 2.5% to 0.8% (Kadmon 2009).  A calculator is a new place for mistakes to live.  Most of what follows is about keeping that place small and well lit.
 
-The Joint Commission evaluates clinical documentation on six dimensions: **presence, timeliness, legibility, accuracy, authentication, and completeness**. Under Medication Management standards (MM.01.01.03), organizations must document the basis for dosing decisions for high-alert medications.
+## 2. Is it a medical device? The US answer
 
-**What this means for your output:** The copy-paste or exported output must be complete enough that an auditor can understand what was calculated, on what basis, and when, without needing access to the tool itself.
+### 2.1 The exclusion and its four criteria
 
-### 3.3 CMS Documentation Requirements
+Section 520(o)(1)(E) of the FD&C Act, added by the 21st Century Cures Act, excludes some clinical decision support (CDS) software from the definition of a device.  FDA's current reading is its final guidance *Clinical Decision Support Software*, issued January 29, 2026, superseding the version issued January 6, 2026.  A function is Non-Device CDS only if it meets all four criteria:
 
-CMS requires that medical records substantiate services billed and that documentation be complete and legible. For medication-related documentation, CMS requires a direct connection between the medication and the clinical rationale.
+| # | Statute (abridged) | For a calculator |
+|---|---|---|
+| 1 | "not intended to acquire, process, or analyze a medical image or a signal…" | Typed discrete inputs pass.  Waveforms and images don't. |
+| 2 | "intended for the purpose of displaying, analyzing, or printing medical information…" | Passes, "provided the information's relevance to patient care is supported by well-understood and accepted sources." |
+| 3 | "intended for the purpose of supporting or providing recommendations to a health care professional…" | Only an HCP counts.  A "specific… treatment output or directive" fails; FDA intends enforcement discretion when "only one option is clinically appropriate." |
+| 4 | "intended for the purpose of enabling such health care professional to independently review the basis for such recommendations" | The HCP must be able to see how the number was reached and where the method came from. |
 
-**What this means for your output:** Include the protocol/formula name, all inputs with values and units, and the resulting calculated values. Generic labels like "calculated dose" without context are insufficient.
+A dose calculator produces one answer, so under Criterion 3 the nearest fit is that single-option enforcement discretion.  Discretion isn't exclusion.  FDA can narrow it without anyone amending the statute.
 
-### 3.4 USP <795> and <797>: The Closest Analog
+### 2.2 Who the argument covers
 
-The United States Pharmacopeia's standards for compounding are the closest regulatory analog to what a clinical calculator produces. USP <795> (nonsterile compounding) and <797> (sterile compounding) require:
+The argument is conditional.  All four of these have to hold:
 
-- **Master Formulation Records** specifying ingredients, quantities, and calculation steps
-- **Compounding Records** documenting actual quantities used and any deviations
-- **Calculations** to determine and verify quantities and/or concentrations
-- Records that are **not alterable** and **retrievable for 3 years** (varies by state)
+- **The user is a health care professional.**  "Software functions that support or provide recommendations to patients or caregivers – not HCPs – meet the definition of a device."  A tool for patients, caregivers or lay staff is a device function, however simple the arithmetic.
+- **It isn't for a time-critical decision.**  "FDA does not consider software functions intended for a critical, time-sensitive task or decision to meet Criterion 4."  A code-cart calculator fails here even if everything else is right.
+- **The HCP can review the basis, not just the arithmetic.**  Criterion 4 expects "a plain language description of the underlying algorithm development and validation that forms the basis for the CDS implementation."  A transcript line like `lookup(doseTier) → 0.3` with no source for the table shows the arithmetic and hides the basis.
+- **It isn't Example 28.**  The guidance's only dosing example is software that helps a patient calculate a bolus insulin dose.  "It does not meet Criterion 3 because it is not intended for an HCP.  It does not meet Criterion 4 because it supports time-critical decision-making."
 
-Your calculator's protocol definition maps to the Master Formulation Record. The calculation transcript maps to the Compounding Record. Design accordingly.
+Fail any one and the four-criteria argument is over (§2.5).
 
-### 3.5 HIPAA: Why "No PHI" Doesn't Mean "No Obligations"
+OpenSolaDosis enforces part of the third condition.  The schema refuses a protocol without `references` and an `evidenceBasis` unless it declares `demonstration: true`, which stamps "[DEMONSTRATION PROTOCOL — NOT FOR CLINICAL USE]" on every record.  Each step's plain-language `explain` shows in the transcript view.  The references themselves don't show yet, on screen or in the record.  Until they do, only someone who opens the protocol file can review the basis, and we don't think that meets Criterion 4.
 
-HIPAA's Security Rule (45 C.F.R. 164.312(b)) requires covered entities to maintain audit trails for systems containing ePHI. A stateless calculator that stores no PHI is not directly subject to this requirement.
+### 2.3 Simple calculators, and the space between
 
-However, the output that enters the EHR **is** subject to the EHR's HIPAA audit trail. Your output format should include enough metadata (timestamp, tool version, protocol version) that the EHR's audit trail can meaningfully reference it.
+The CDS guidance doesn't address simple or weight-based dose calculators directly.  Its nearest Non-Device example gives HCPs recommendations on a prescription drug "consistent with the current version of the drug's FDA-approved labeling."
 
-### 3.6 What an Auditable Calculation Record Must Contain
+FDA's 2022 *Policy for Device Software Functions and Mobile Medical Applications* marks the two ends.  Enforcement discretion covers "software functions that perform simple calculations routinely used in clinical practice": BMI, mean arterial pressure, Glasgow Coma Scale, APGAR.  On the device side: "software functions that use patient-specific parameters and calculate dosage or create a dosage plan for radiation therapy."
 
-Synthesizing across all applicable standards:
+A weight-based dose calculator sits between them: a patient-specific parameter and a dosage, like the radiation example, with arithmetic a clinician could do by hand, like BMI.  FDA hasn't drawn that line, and we won't pretend it has.  Our reading is that transparency, an HCP user, a non-time-critical setting and cited sources keep a tool on the defensible side, and losing any one moves it toward the device side.  A reading, not a ruling.
 
-| Element | Regulatory Basis | Classification |
-|---------|-----------------|----------------|
-| Protocol/formula name and version | USP, Joint Commission, CMS | Required |
-| Content hash (SHA-256) of the protocol definition | ONC certification criteria, HITECH | Strongly recommended |
-| All inputs with values and units | USP <795>, Joint Commission | Required |
-| Safety check / gate outcomes | Joint Commission MM standards | Recommended |
-| Step-by-step calculation with substituted values | USP <795>, FDA CDS Criterion 4 | Required |
-| Final outputs with units | CMS, USP | Required |
-| Rounding decisions (pre- and post-rounding values) | Pharmacy practice standards | Recommended |
-| Branch/conditional decisions taken | Audit trail best practice | Recommended |
-| Warnings and constraint check results | ISMP, Joint Commission | Recommended |
-| Timestamp with timezone (ISO 8601) | HL7 FHIR, USCDI | Required |
-| Tool name and version | USCDI Provenance, ONC DSI criteria | Recommended |
-| Evidence basis / references for the formula | FDA CDS 2026 Criterion 4 | Recommended |
+### 2.4 To protocol authors: the classification question is yours
+
+The engine is substance-agnostic.  It doesn't know who's using it, for what, or where.  The protocol does.  Whoever writes a protocol sets its intended use, user population and setting, which are the facts classification turns on.  So if you write one, §2.2 is your checklist, not the engine developer's:
+
+- Who will run it?  A patient, caregiver or lay facilitator puts it outside the exclusion.
+- Will anyone run it under time pressure?
+- Can the person running it see where every number comes from?  Cite every constant and every lookup row.
+- Does it follow FDA-approved labeling?  If not, fill in `offLabel`.
+
+The same engine running a sourced protocol for pharmacists and an unsourced one for lay staff is the same code and two different regulatory objects.
+
+### 2.5 If it is a device
+
+Then you need a premarket pathway (510(k) or De Novo), a quality management system, ISO 14971 risk management, and an IEC 62304 lifecycle (current edition IEC 62304:2006+A1:2015).  IEC 62304 classes software by the harm a failure could contribute to, and a dosing function that could contribute to serious injury or death is Class C, with the full process.  The architecture in §10 is meant to keep the non-device argument honest, not to dodge the device rules when they apply.
+
+Some IEC 62304 practices are worth adopting anyway; AAMI notes that doing so "will obviate the need for a lot of work when the software crosses that boundary."  A declarative protocol is a runnable requirements document, its test vectors are verification and traceability, and versions that are superseded rather than edited are change control.
+
+### 2.6 A note on "Super Intelligence"
+
+Executive Order 14434 of September 29, 2026 (91 FR 63129) directs that "the executive branch shall use the terms 'Super Intelligence' and 'SI' in place of 'Artificial Intelligence' and 'AI'."  Agencies have started: ONC's HTI-5 rule removes "the super intelligence 'model card' requirements" and refers to the HHS Chief Super Intelligence Officer.  The order changes vocabulary, not law.  Section 2(b) says nothing in it "requires the alteration of previously issued regulations," and §3(a) defines SI by pointing back to the definition of artificial intelligence at 15 U.S.C. 9401(3), which covers systems that "use model inference."  A deterministic rule-based calculator doesn't, so in our reading it's neither AI nor SI under either name.  We found no FDA document using the new term; the January 2026 CDS guidance still says "AI/ML."
+
+## 3. Outside the US
+
+### 3.1 EU: usually yes
+
+The EU has no Cures Act exclusion.  MDR Annex VIII Rule 11: "Software intended to provide information which is used to take decisions with diagnosis or therapeutic purposes is classified as class IIa," rising to IIb where a decision could cause a serious deterioration and to III where it could cause death or an irreversible deterioration.  MDCG 2019-11 rev.1 (June 2025) is direct: "Drug planning systems (e.g. chemotherapy) are intended to calculate the drug dosage to be administered to a specific patient and therefore are qualified as medical devices."  Its examples include an "MDSW app that calculates anticoagulant dosage."  Treat a clinically used dose calculator in the EU as medical device software, class IIa at least.  The December 2025 proposal for a targeted MDR revision (COM(2025) 1023) is still awaiting committee decision in Parliament.
+
+### 3.2 EU AI Act: out of scope, for now
+
+A rule-based calculator isn't an AI system.  The Commission's guidelines (C(2025) 5053) say the definition "should not cover systems that are based on the rules defined solely by natural persons to automatically execute operations" (para 40), and place systems that "operate based on fixed human-programmed rules, without using AI techniques" outside it (para 46).  Add a learned model and that changes.  Regulation (EU) 2026/1744 moved the high-risk dates to December 2, 2027 (Annex III) and August 2, 2028 (Article 6(1) and Annex I).
+
+### 3.3 UK: usually a device, and show the formula
+
+MHRA: "Decision support software is usually considered a medical device when it applies automated reasoning such as a simple calculation… For example, dose calculations."  Its clinical-calculators appendix adds that "calculators linked to specific devices/drugs are likely to qualify as devices whatever the complexity of the calculation," and gives one instruction worth following everywhere: "You should always provide details of the formula used and details of the source research for any calculator."
+
+The OpenSolaDosis demo is reachable from the EU and UK too.  That's one reason its protocols are fictional (grape juice, pomegranate juice, moonberry cordial) and every record they produce carries a demonstration banner.  Outside the US, assume a real clinical protocol is a medical device until someone qualified concludes otherwise.
+
+## 4. Records the output has to support
+
+### 4.1 The principle
+
+The tool may store nothing, but its output enters systems that are regulated.  The record has to stand alone: an auditor should see what was calculated, from which inputs, by which method and engine, and when, without opening the tool.
+
+### 4.2 Joint Commission
+
+The previous version cited MM.01.01.03 as requiring documentation of the basis for high-alert dosing decisions.  That number is gone: under Accreditation 360, effective January 1, 2026, "all standards and EPs have been renumbered in the MM chapter."  We couldn't retrieve the old text and found no current standard requiring documentation of how a dose was calculated.  The nearest are LD 13.01.09 EP 5 (policies that "minimize drug errors"), RC 12.01.01 EP 5 (standing orders, order sets, protocols) and IM 13.01.01 (standardized dose designations).  The defensible claim is narrower: the record has to satisfy the facility's own policies.  Ask for them.
+
+### 4.3 CMS and USP
+
+CMS expects records to substantiate the services billed and to be complete and legible.  For a calculation that means protocol name, every input with value and unit, and every output with unit.  "Calculated dose: 280" alone won't do.
+
+USP <795> and <797> separate the master formulation record (the recipe) from the compounding record (what was done).  That's the closest existing model for a dose calculator: the protocol is the master formulation record, the calculation record is the compounding record.  We didn't re-verify the USP text this pass (USP blocks automated retrieval), including the three-year retention period the previous version gave for <797>.  Check the current chapter and your state.
+
+### 4.4 HIPAA: where the data goes, not where it's stored
+
+The previous version was titled "Non-PHI Clinical Calculation Software."  We've dropped that premise.  Our own demo intake form asks for a client's name, age, weight, allergies and reason for visit.
+
+HIPAA attaches to covered entities and business associates and to how they use and disclose PHI, not to whether a browser tab writes to disk.  A clinic typing patient details into a calculator is handling PHI, and what matters is where it goes next.  A tab has exits: the clipboard (cloud-synced on some systems), Downloads, print-to-PDF, autofill.
+
+The Security Rule's §164.312(b) is "audit controls": "mechanisms that record and examine activity in information systems that contain or use electronic protected health information."  A tool that keeps nothing has nothing to audit, but the EHR receiving the pasted record does, and the record should give that trail something to hold: protocol, version, hash, engine version, timestamp.  The proposed Security Rule overhaul (NPRM, January 6, 2025) is still a proposal; the latest Unified Agenda lists final action for July 2027.
+
+OpenSolaDosis stores no calculation data (localStorage holds only the theme) and sends nothing.  Its Content-Security-Policy limits connections to its own origin, blocks form submission, and allows scripts only from itself and the one origin serving the public demo's shared bar.  Free-text fields set `autocomplete="off"`.  Under each result it says: "Copy, print and export carry what you entered, though: once it's on the clipboard, in Downloads or in a PDF, it's outside this tab and yours to protect."  It can't stop anyone saving or pasting, and none of this makes it a compliance measure.  If you host it for clinical use, the deployment belongs in your risk analysis.
+
+### 4.5 What a calculation record should contain
+
+| Element | Why | In an OpenSolaDosis record |
+|---|---|---|
+| Protocol name, id, version | Identifies the method | Yes |
+| Full SHA-256 of the protocol | Ties the record to an exact file (§5.2).  Our choice, not a requirement. | Yes |
+| Engine version | Same protocol can round or stop differently across releases | Yes |
+| Every input as entered, with units | Reproducibility; weight safety | Yes |
+| Unit conversions | kg/lb errors (§6.3) | Yes, with factor |
+| Gate outcomes | Preconditions were checked | Yes |
+| Each step: expression, substituted values, result | Criterion 4; a checker can redo it | Yes |
+| Branches taken; rounding and its rule | Which path; raw vs. rounded | Yes (rounding when it changes the value) |
+| Constraint checks, with values | What was checked, how close | Yes |
+| Final outputs with units | The answer | Yes; "WITHHELD" under a hard stop |
+| Timestamp, ISO 8601 with offset | HL7 timekeeping | Yes, in UTC (`…Z`) |
+| References and evidence basis | Criterion 4; MHRA | In the protocol only; not yet shown (§2.2) |
+
+## 5. Provenance and integrity
+
+### 5.1 Provenance, and what ONC no longer asks for
+
+The previous version modeled its provenance fields on the source attributes in ONC's HTI-1 rule for Decision Support Interventions.  HTI-1 (89 FR 1192) took effect February 8, 2024; its DSI criterion, §170.315(b)(11), has been in the Base EHR definition since January 1, 2025.  HTI-5 (91 FR 67916), final and effective December 28, 2026, removes the "source attribute support, source attribute access and modification, and intervention risk management requirements" in (b)(11)(iv)–(vi).  The DSI criterion survives, and so do the privacy and security criteria in §170.315(d)(1)–(13), including integrity and its SHA-2 (FIPS 180-4) test method.
+
+So no certification criterion asks a calculator for source attributes now.  Record them anyway: FDA's Criterion 4 and MHRA still ask.  If you ever emit FHIR, the metadata belongs in a Provenance resource, the dose in the Dosage datatype, and USCDI's Provenance data class is the floor.  CDS Hooks is how an EHR would call the calculator.
+
+### 5.2 What the hash proves, and what it doesn't
+
+OpenSolaDosis hashes each protocol at build time: SHA-256 over canonical JSON, keys sorted at every depth, no whitespace, array order kept (steps run in order).  A strict JSON pass first refuses duplicate keys, numbers too precise for a double, non-NFC Unicode, bidi and zero-width characters, and `__proto__` keys, so what a reviewer reads is what gets hashed.  The full hash is bundled and printed in every record.  When the app loads, the picker re-hashes every bundled protocol with Web Crypto and refuses any that doesn't match the build.  On plain HTTP, where Web Crypto isn't available, it can't check, and it labels the protocol unverified rather than blocking it.
+
+**What it proves:** the protocol that ran is the file that passed validation and its test vectors.  Hold a copy of the file you reviewed and you can recompute and compare.
+
+**What it doesn't:** who wrote or reviewed it, whether it's clinically right, or whether a given hash is the "official" one.  A fork can change a number, rebuild, and get a new hash that looks just as authoritative.  A hash is only evidence against a reference copy someone holds, so whoever approves a protocol (a P&T committee, a medical director) should record its hash at approval and keep the file.  It doesn't cover the engine either, which is why records name the engine version, and by design it excludes test vectors and the demo's `meta.json`.
+
+A digital signature would answer "who," at the price of key management.  We haven't built one.  What we plan is to package protocol releases as [RO-Crate](https://www.researchobject.org/ro-crate/) bundles (protocol JSON, test vectors, references and hash in one archive with machine-readable metadata), so the reference copy travels with its evidence.  Planned, not done.
+
+### 5.3 Timestamps, record IDs, identity
+
+Use ISO 8601 with an explicit offset, never a bare local time; OpenSolaDosis stamps records in UTC.  Each run gets a UUID v4, printed as "Record ID: … (not stored anywhere; correlates copies of this record)."  It isn't a lookup key, because there's nothing to look up.  It tells you whether two pasted copies came from the same calculation.  And don't ask "Calculated by:" in a stateless tool.  It can't verify the answer, and the EHR already logs who pasted the record.
+
+## 6. Where calculation software actually fails
+
+### 6.1 The recall record
+
+| FDA recall | Class | What went wrong |
+|---|---|---|
+| Insulet Omnipod 5 Android, Z-0591-2024 | 1 | "not recording the decimal point if it is the first value entered" |
+| Insulet Omnipod 5 iOS, Z-2016-2025 | 2 | Comma not recognized as decimal separator: "0.1 unit recognized as 1 unit" |
+| GE Centricity Laboratory, Z-0865-2014 | 3 | "Calculated results greater than 6 digits plus a decimal are reported as 0 instead of TOO BIG" |
+| Elekta MOSAIQ, Z-0221-2015 | 2 | "a dose rounding error on printed reports" |
+| RaySearch RayStation 4.7, Z-2785-2015 | 2 | "a floating point precision problem" in the isodose display |
+
+RayStation is the only "floating point" hit in the whole recall database, and it affected a display.  The rest are input parsing, locale, silent overflow and display rounding.  Therac-25 had the same shape: a one-byte counter "overflows and has a zero value" every 256th pass, skipping a safety check (Leveson and Turner 1993).  Of 46 insulin-dose apps, 91% lacked numeric input validation, 59% calculated with values missing, and 30% documented their formula (Huckvale 2015).  "Shockingly few systems make any effort to detect, block or otherwise manage" number-entry errors (Thimbleby and Cairns 2010).  Doses under 1 figured in 25% of tenfold errors, calculations in 92.3% of the pediatric ones (Lesar 2002).
+
+Decimal arithmetic still matters (§6.4).  But spend at least as much effort on parsing, locale, overflow and display as on binary floating point.
+
+### 6.2 Input parsing
+
+OpenSolaDosis numeric fields are text inputs with `inputmode="decimal"`, and the engine receives the literal text.  It accepts one form: optional sign, digits, optional fraction.  `.5` is 0.5, the Omnipod case.  Exponents, hex and blanks are refused, and so is `0,1`, with a message, where `type="number"` would have silently blanked it.  Refusing comma decimals is a choice (we'd rather refuse than guess), and its cost falls on comma-locale users.  The engine then enforces the protocol's `min`, `max`, integer and enum rules in the canonical unit, after conversion.  Text fields refuse invisible bidi and zero-width characters that could reorder an allergy line once pasted into a chart.
+
+### 6.3 Units
+
+Of 1,291 weight-related medication error reports in Pennsylvania, 23.2% involved lb/kg confusion (Bailey 2016).  In one pediatric ED, weight errors occurred in 0.63% of 79,000 encounters and 34% of them led to dosing errors, commonly "the weight in pounds being substituted for the weight in kilograms and decimal placement errors" (Hirata 2019).  Test both directions: pounds read as kilograms is a 2.2× overdose, the reverse a 0.45× underdose.
+
+OpenSolaDosis defines each unit once, exactly, against a base unit (NIST SP 811), and computes conversions as Decimal ratios, so lb → kg → lb round-trips exactly.  The US fluid ounce is `us_fl_oz`, because "fl oz" alone is ambiguous.  Units never cross dimensions.  The record prints each conversion with its factor (`200 lb × 0.45359237 = 90.718474 kg`).  The build fails if a field's allowed units don't include and convert to its canonical unit, or if a gate isn't stated in the canonical unit of the field it checks.
+
+### 6.4 Floating point, still
+
+JavaScript numbers are IEEE 754 doubles: `0.1 + 0.2 === 0.30000000000000004`.  In a dose calculator that tips values at rounding boundaries, breaks equality, and prints "280.00000000000003 mL."  It's rarer than parsing bugs and cheap to rule out, so rule it out.  Use a decimal library (Decimal.js has the rounding modes a dosing tool needs) and construct from strings: `new Decimal('0.1')` is exact, `new Decimal(0.1)` inherits the double's error.  A correction to the previous version: math.js uses Decimal.js only for its BigNumber type; its default is a native double.
+
+OpenSolaDosis works at 40 significant digits and settles to 30 before any value is rounded, compared against a hard stop, or displayed.  Division leaves residue at any finite precision.  At the old default of 20 digits, `10 / 7 * 7` came out 9.9999999999999999998, and "round down for safety" turned an exact 10 into 9.9.
+
+User input never passes through a native float.  Protocol numbers do, since JSON.parse yields doubles, so the old claim that no float touches a clinical value wasn't literally true.  What is true: strict JSON refuses any protocol number past 15 significant digits, which a double reproduces exactly through its shortest string, so every protocol constant reaches Decimal unchanged.  Display never uses exponent notation; no record says `1e-7`.
+
+### 6.5 Rounding
+
+The principle stands: round the final value, carry unrounded intermediates forward.  The previous version's source for it doesn't.  It quoted USP <1160> and said <1160> "prescribes ROUND_HALF_UP"; we couldn't verify either.  <1160> is *Pharmaceutical Calculations in Pharmacy Practice*.  Secondary copies place the quoted language in General Notices 7.20, "Rounding Rules," which concerns compendial results checked against limits, not clinical doses, and we couldn't check its exact text.  We no longer claim any USP chapter prescribes a rounding mode for doses.
+
+Institutions publish their own dose-rounding protocols.  Direction, increment and tolerance are clinical choices, so in OpenSolaDosis the protocol sets them per output:
+
+- **Modes:** `halfUp` (half away from zero), `halfEven`, `floor`, `ceil`, `truncate`, with exactly one of `decimals` (0–20) or a positive `increment`.
+- **"Round down for safety" is `truncate`,** toward zero.  `floor` makes a negative value bigger in magnitude.
+- **Hard stops check the rounded value,** the one the user is handed.  With a limit of 349.95, a dose that rounds to 350 stops.
+- When rounding changes a value, the record shows both and the rule (`→ 280.5 mL (halfUp to nearest 0.5)`).
+
+Match display precision to what can be measured (syringe graduations, pump resolution, tablet divisibility), and put device increments in the protocol, not the engine.
+
+## 7. Expression engine safety
+
+If a calculator evaluates protocol-defined formulas rather than hard-coded ones, the evaluator is its most critical component.
+
+### 7.1 Never eval()
+
+`eval()`, `new Function()` and string-argument `setTimeout` run arbitrary JavaScript.  None of them belongs near a dose.
+
+### 7.2 Known vulnerabilities
+
+- **expr-eval, CVE-2025-12735.**  Code injection through crafted context objects (CWE-94).  `expr-eval` ≤ 2.0.2 has no patched release; its latest is still 2.0.2 from 2019.  The fork `expr-eval-fork` is fixed in **3.0.1**; 3.0.0 is vulnerable.  The often-quoted 9.8 Critical is CISA-ADP's CVSS 3.1 score (NVD lists no primary score); GitHub's advisory rates it High, 8.6 under CVSS v4.
+- **math.js.**  A history of sandbox escapes through prototype-chain tricks such as `Math.floor.constructor("return 1")()`.  Patched, but the library is broad and so is its attack surface.
+
+### 7.3 Approaches
+
+The safe options are a custom recursive-descent parser (full control, no supply chain, but you own every edge case), jsep plus an evaluator you write, or Filtrex (sandboxed, spreadsheet-style syntax).  A grammar of arithmetic, comparisons, boolean operators, parentheses and variable references is small enough to write yourself.  OpenSolaDosis does, and has no sandbox to defend, because the language can't express anything dangerous.
+
+### 7.4 Design principles
+
+1. **Close the grammar.**  `+ - * /`, parentheses, `< > <= >= == !=`, `&& || !`, literals, variable references.  Anything else is a parse error.  No function calls, no member access, no chained comparisons.
+2. **No implicit coercion.**  `"5" + 3` is a type error.
+3. **Resolve names from a known scope.**  The scope is a `Map`, so there's no prototype to walk, and lookup tables match their own keys only (`constructor` isn't one).  The build checks every reference in every branch, so a typo in an `else` can't wait for the one patient who takes it.
+4. **Division by zero is a hard error,** not `Infinity` or `NaN`.
+5. **Type the steps.**  The build fails an expression step that can't produce a number and a string comparison against a value that isn't one of the enum's options.
+6. **Generate the transcript inside the evaluator, and make it parse back to the same tree.**  We got this one wrong (§11).  The substituted line now carries parentheses wherever precedence needs them and wraps negative values: `(a + b) * c` prints as `(1 + 2) * 3`.
+
+One gap remains: the parser has no recursion-depth limit.  Protocols are parsed at build time by their authors, so a pathological expression fails a build, not a patient.
+
+### 7.5 Code generation is part of the engine
+
+"Protocols are data, not code" is only true if nothing from a protocol is pasted into code.  Our build used to splice file paths unescaped into a generated TypeScript registry, so a protocol with the right filename could ship JavaScript (§11).  Imports are now positional with JSON-quoted paths.  Protocol ids are lowercase slugs, versions `N.N.N`, every field, step and gate id a plain identifier, and a protocol must sit at `protocols/<id>/v<version>.protocol.json`.  At runtime the CSP's `script-src` is the backstop.
+
+## 8. Validation and testing
+
+### 8.1 Standards
+
+| Standard | Scope | What it actually asks |
+|---|---|---|
+| **IEC 62304:2006+A1:2015** | Device software lifecycle | Documented verification, scaled to safety class.  We found no primary source for a required coverage percentage; the previous version's "100% branch coverage for Class C" is deleted. |
+| **GAMP 5 (2nd ed.)** | Computerized systems in pharma manufacturing | Risk-based validation; custom applications get the most scrutiny. |
+| **FDA Computer Software Assurance** (final, Feb 3, 2026) | Software used in device makers' *production and quality management systems* | Risk-based assurance.  It expressly excludes device software functions, so for a calculator it's a way of thinking, not a requirement. |
+| **ICH E6(R3)** (FDA final, Sept 2025) | Clinical trials | 4.3.4(e): "automated data entry checks and calculations, should be validated."  4.3.4(h): "critical functionality, such as randomisation, dosing and dose titrations and reductions." |
+
+### 8.2 Test categories
+
+Every protocol should ship vectors for:
+
+1. **Happy path.**
+2. **Boundaries:** at, just inside and just outside every field limit and constraint.
+3. **Units, both directions,** including lb-as-kg and kg-as-lb.
+4. **Input parsing:** `.5`, `5.`, comma decimals, exponents, blanks, negatives, non-integers in integer fields.
+5. **Rounding ties** for every mode used.
+6. **Division residue:** `x / 7 * 7` feeding a truncate or floor.
+7. **Every branch,** including the `else` nobody expects.
+8. **Every gate, pass and fail.**  For a gate that passes on "No," check that "Yes" fails.
+9. **Warnings and hard stops,** just inside and just outside.
+10. **Known-bad inputs.**  Schiff's testers got 79.5% of them through; try yours.
+11. **Transcript fidelity:** re-parse each substituted line and check it evaluates to the reported result.
+
+There's no magic number: every path, every boundary from both sides, every vector asserting something.  A coverage target is your own choice; we found no standard requiring a figure.
+
+### 8.3 What the OpenSolaDosis build enforces
+
+Strict JSON (§5.2), then strict schemas where unknown keys are errors rather than silently dropped.  References and an evidence basis for any non-demonstration protocol.  Semantic checks for name collisions, duplicate ids, undefined and forward references in every branch, unit compatibility, gate/field agreement, enum literals, step types and summary-template references.  Every test vector is schema-checked and run by the build; a protocol with none fails, and a vector that omits `warnings` or `hardStops` asserts there are none.  The Docker build runs the full suite before building, so a plain `docker build` can't ship untested.
+
+Keep a set of golden input/output pairs verified by independent hand calculation, and run them on every build.  Mind the word *independent*.  §11 is about what happens when the people who wrote the code also wrote the tests.
+
+## 9. Controlled substances
+
+### 9.1 DEA records: 21 CFR Part 1304
+
+The previous version cited Part 1306.  Records are Part 1304, kept "for at least 2 years from the date of such inventory or record" (§1304.04(a)).  "Readily retrievable" is a separate filing rule for Schedules III–V.  An individual practitioner needn't keep records of controlled substances prescribed, nor of those administered unless they regularly dispense or administer and charge for it (§1304.03(c)–(d)).  A calculator doesn't prescribe or dispense, but its output can end up in records that do fall under these rules, so make it readable by an auditor who isn't technical.
+
+### 9.2 EPCS: 21 CFR Part 1311
+
+Part 1311 still requires modules "at least FIPS 140-2 Security Level 1 validated" (§1311.120(b)(16)(i); incorporated at §1311.08).  NIST moved all FIPS 140-2 certificates to its Historical List in September 2026, while it "supports the purchase and use of these modules for existing systems," so the regulation and the validation program now point at different standards.  EPCS records are kept electronically for two years (§1311.305(b)).  None of this applies to a calculator unless it starts storing or transmitting prescriptions.
+
+### 9.3 ISMP and high-alert medications
+
+ISMP guidance isn't law, but it's the working standard of care.  Weight is an explicit, fresh input in kilograms, never estimated or carried forward (NCC MERP and ISMP Canada both push metric weights).  Unit conversions are shown, entered and converted (§6.3).  Dose limits matter: in Kadmon's PICU they're what cut potential adverse drug events.  And "New Calculation" means a new patient, with every gate and attestation asked again (§11).
+
+### 9.4 State programs
+
+Some state programs put dosing in the hands of people who aren't HCPs.  Under Colorado's natural-medicine rules, a facilitator applicant "need not hold any secondary licensure" (4 CCR 755-1, Rule 2.2(A)(3)); only the Clinical Facilitator tier must be licensed to diagnose and treat.  The 50 mg figure that appears on some dosing sheets is a per-container product cap, not a session maximum, and participant and facilitator "can agree to any number of servings or partial servings" (1 CCR 213-1, Rule 8030(C)).  Neither rule set mentions software.  A tool built for that setting fails Criterion 3 before anyone looks at the arithmetic.
+
+## 10. Architecture recommendations
+
+### 10.1 Store nothing, and know what that buys
+
+A static app with no backend has no database to breach, no server-side records to pull in Part 11 or EPCS audit requirements, and no accounts.  That's worth a lot.  It doesn't make PHI disappear (§4.4), settle device classification (§2), or take Part 11 and GCP off the table.  Part 11 "applies to records in electronic form that are created, modified, maintained, archived, retrieved, or transmitted, under any records requirements set forth in agency regulations."  A trial site dosing with a calculator has to validate it under ICH E6(R3) whatever it stores, and FDA's clinical-investigation Q&A asks sites for "a risk-based approach for validating the electronic systems they deploy."  If a site might ask you for validation evidence, have it ready.
+
+### 10.2 Make protocols declarative and immutable
+
+Define the calculation as data.  Once confirmed, a version is never edited, only superseded, and any content change gets a new version, even a metadata flag: our grape and pomegranate demos went from 1.0.0 to 1.0.1 when they gained `demonstration: true`.  Opioid conversion shows what happens without that discipline.  Across 23 apps, 1 mg of morphine converted to anywhere from 3.33 to 12 mg of codeine, and 52% of the apps had no stated medical involvement (Haffey 2013).  Seventeen calculators gave medians of 0.06 to 0.12 mg/kg/h for the same critically ill children (Casten 2024).  Which method ran, and who approved it, has to be retrievable.
+
+### 10.3 Show the work, and be honest about what that buys
+
+The previous version said the transcript "supports independent double-checking," letting a second practitioner verify "without being influenced."  The evidence doesn't back that.  A systematic review found "insufficient evidence that double versus single checking … is associated with lower rates" of errors or harm (Koyama 2020).  Of 3,563 mandated double checks in a pediatric hospital, 92.5% were primed, 1.0% were independent, and checking showed no association with errors (Westbrook 2021).  In a simulation, the second nurse sometimes "dissuaded the first nurse from acting on the error" (Douglass 2018).  A transcript that shows the answer *is* a primed check.
+
+What's defensible: the transcript makes the basis reviewable, which is Criterion 4, and lets a checker redo the arithmetic instead of trusting a bare number.  That matters for automation bias.  Goddard's review lists "the provision of information versus recommendation" among its mitigations (2012), and Lyell and Coiera found automation bias in tasks "with high verification complexity" (2017).  Showing information and making verification cheap are the documented levers, and a good transcript pulls both.
+
+A truly independent check recomputes from the inputs without seeing the output.  Costantino and colleagues recommend using an opioid calculator "only after their own manual calculation, which should be documented in the medical record" (2022).  A tool could support this by asking for the checker's answer before revealing its own.  OpenSolaDosis doesn't yet.
+
+### 10.4 Validate at build time, refuse at runtime too
+
+Do the expensive work at build time (§8.3) and trust nothing at runtime.  The engine enforces field rules itself, because HTML `min` and `max` block nothing without a form.  It re-checks every gate inside the run, against the field as entered and converted, not the UI's opinion.  Boolean gates are an explicit Yes/No answering the label literally, since a single checkbox can't say "No" on purpose.  The picker refuses a protocol whose hash doesn't match (§5.2).  Every record carries a record ID, a timestamp, the protocol id, version and full hash, and the engine version.
+
+### 10.5 Refuse out loud
+
+A hard stop opens the record with "HARD STOP — DO NOT ADMINISTER" and replaces each output with "WITHHELD."  The work stays, including the value that tripped the stop, so the refusal itself is reviewable, and the JSON export follows the same rule.  A failed blocking gate means nothing is computed.  Refusing is a clinical act; don't describe a tool that does it as making "no clinical decisions."
+
+## 11. What our own red team found
+
+Before publishing this, we asked Vex, an AI red-team agent on our team, to break the engine and attack this document's claims about it.  Vex worked in two rounds against commit `3ee166b` and reproduced every finding with throwaway tests outside the repo.  Both reports are verbatim in [`review-2026-11/red-team.md`](review-2026-11/red-team.md).  Everything below is fixed and pinned by a regression test.
+
+**The transcript dropped parentheses.**  The evaluator rebuilt each substituted line as left, operator, right, and threw the grouping away.  `(a + b) * c` printed as `1 + 2 * 3` next to the right answer, 9.  A checker gets 7 and distrusts a correct tool.  That was the exact artifact our Criterion 4 argument leaned on, wrong at the exact spot a second checker would look.  *Fix:* parentheses by precedence, negatives wrapped, and a test that re-parses every substituted line.
+
+**The conversion line was computed and thrown away.**  The runner built the lb → kg line and never returned it.  The summary said "200 lb," the transcript said `4 * 90.718474`, and nothing connected them.  *Fix:* conversions are in the result, on screen and in the record, with the factor.
+
+**You could pass a gate by switching kg to lb.**  The weight gate compared the number without its unit, so 50 lb passed "≥ 40 kg."  *Fix:* gates check the field as entered, converted to its canonical unit, and the build requires the gate to be stated in that unit.
+
+**Min and max did nothing.**  The protocol said `"min": 1` and the engine never read it.  A weight of −100 kg calculated −400 mL without a murmur.  *Fix:* the engine enforces min, max, integer, enum, length and allowed units, with strict decimal parsing.
+
+**A duplicate JSON key wiped every hard stop.**  `JSON.parse` keeps the last copy of a key, so a trailing `"constraints": []` erased the protocol's limits while the file still showed them higher up, and the schema accepted it.  *Fix:* strict JSON refuses duplicate keys; strict schemas refuse unknown ones.
+
+**A hard stop was checked against the unrounded value.**  A limit of 349.95 passed a dose the user was handed as 350.  *Fix:* constraints check what the user is handed.
+
+**A protocol filename became JavaScript in the build.**  The registry generator spliced paths into code unescaped.  A valid protocol with a crafted filename shipped a `console.log` into every user's browser, build green, all 136 tests green.  A "data-only" protocol PR could have read every intake field and sent it anywhere.  *Fix:* §7.5, plus a Content-Security-Policy.
+
+**"New Calculation" carried the last patient's attestation forward.**  It skipped the gates and reused the previous answers, so "identity verified" and "type GRAPE to confirm this matches the order" applied to whoever came next.  *Fix:* every new calculation asks the gates again.
+
+There was more (a boolean gate expecting "No" that passed when ticked, records that didn't name their engine, a hash truncated to 64 bits, citation errors a hostile expert would screenshot), all in the report and fixed in commits `01d364a` through `9f464b8`.
+
+The lesson isn't that Vex is clever, though Vex is.  We had 136 green tests, and none of them looked where a second checker would look.  No demo nested an expression on the right, so the parenthesis bug had nowhere to show; no demo had a weight gate, so the unit bypass never ran.  Tests written by the people who wrote the code share their blind spots.  Adversarial review found in hours what the suite never would have.
+
+Vex also caught a problem with our demos.  One, `dragons-breath-oral`, was adapted from a real clinic's dosing sheet, written for facilitators who aren't HCPs, with an empty references list and an 18-tier lookup table with no source.  That's exactly the case the FDA argument doesn't cover, so we removed it.  The fictional moonberry cordial protocol replaces it, exercising the same engine paths plus the right-nested divisor that would have caught the parenthesis bug.
+
+## 12. Decision matrix
+
+"Applies?" means: does this framework bind the tool, or the people using it, in real clinical use?
+
+| Regulation / standard | Applies? | What to do |
+|---|---|---|
+| **FDA device regulation** | Depends on intended use.  Non-Device CDS only for an HCP user, non-time-critical, reviewable basis.  Patient- or lay-facing is a device. | Protocol authors document user, setting and sources (§2.4). |
+| **FDA simple-calculator discretion** | BMI-type, yes.  Weight-based dosing unclear. | Don't assume you're in the BMI bucket. |
+| **EU MDR** | Very likely MDSW, class IIa or higher. | No clinical EU use without conformity assessment. |
+| **UK MHRA** | Usually a device. | Same; cite formula and source research regardless. |
+| **EU AI Act** | No, if rule-based. | Revisit if you add a learned model. |
+| **IEC 62304** | Only if a device. | Adopt the cheap practices anyway (§2.5). |
+| **HIPAA** | Applies to the covered entity using it, whatever the tool stores. | Treat copy, print and export as disclosure paths. |
+| **Part 11 / ICH E6(R3)** | Depends.  A trial site dosing with it must validate it. | Keep vectors, build logs, versions, hashes. |
+| **cGMP (503B)** | Depends.  Not reviewed this pass. | Ask before assuming no. |
+| **Joint Commission** | The facility.  No current dose-basis standard found. | Meet the facility's own policies. |
+| **CMS** | The provider. | Record complete enough to substantiate the service. |
+| **USP <795> / <797>** | Compounding. | Model for record structure. |
+| **ISMP** | Not binding; standard of care. | kg weights, visible conversions, dose limits. |
+| **DEA Part 1304** | Registrants, not the tool. | Output readable by an auditor. |
+| **EPCS (Part 1311)** | No, unless it prescribes. | Don't add prescribing. |
+| **ONC certification** | No, unless sought.  HTI-5 removed DSI source attributes. | Record provenance anyway (§5.1). |
+| **State programs** | Check.  Facilitators may not be HCPs. | Then the FDA argument fails (§9.4). |
+
+## 13. Closing
+
+The Omnipod recall was one missing character, a decimal point.  Our worst bug was two, a pair of parentheses.  In both, the arithmetic was right and the thing a person read was wrong, and neither shows up in a test written by someone who already knows the answer.  So write protocols from cited sources, show the work, refuse out loud, and then hand the whole thing to someone whose job is to prove you wrong.
 
 ---
 
-## 4. Timestamp, Provenance, and Integrity Standards
-
-### 4.1 Timestamps
-
-**Use ISO 8601 with explicit timezone offset.** This is not a suggestion -- it is the standard used by HL7 FHIR (`instant` and `dateTime` data types require timezone), USCDI, and virtually all health IT interoperability standards.
-
-Format: `2026-02-14T19:23:00-05:00`
-
-For human-readable copy-paste output, `2026-02-14 19:23 ET` is acceptable, but any machine-readable export (JSON, etc.) must use the full ISO 8601 representation.
-
-**Implementation guidance:**
-- Capture UTC at computation time (`new Date().toISOString()`)
-- Display in the user's local timezone with explicit offset
-- Never use bare times without timezone information
-
-### 4.2 Software Provenance
-
-The **ONC HTI-1 rule** (effective January 2025) requires certified health IT to expose source attributes for Decision Support Interventions, including algorithm details, data sources, and version information. While your tool likely does not need ONC certification, following this pattern makes your output interoperable with certified systems.
-
-Every calculation output should include:
-- **Tool name and version** (e.g., "MyClinicalCalc v1.2.0")
-- **Protocol/formula identifier and version** (e.g., "weight-based-dosing@2.1.0")
-- **Protocol content hash** (SHA-256, discussed below)
-
-### 4.3 Content Hashing for Integrity Verification
-
-The ONC Health IT Certification Program requires that certified modules verify information integrity using **SHA-2 family hashing** (FIPS Publication 180-4). Using SHA-256 to hash your protocol/formula definitions provides:
-
-- **Tamper-evidence:** Any modification to the protocol changes the hash
-- **Reproducibility:** An auditor can verify that the formula used for a past calculation matches the claimed version
-- **Legal defensibility:** SHA-256 is the established standard for digital evidence authentication in both healthcare and legal contexts
-
-**Content hash vs. digital signature:**
-
-| Feature | Content Hash (SHA-256) | Digital Signature |
-|---------|----------------------|-------------------|
-| Proves content not altered | Yes | Yes |
-| Proves who created/approved it | No | Yes |
-| Requires PKI infrastructure | No | Yes |
-| Appropriate for stateless tools | Yes | Difficult |
-
-For most stateless clinical calculators, **SHA-256 hashing is sufficient**. Digital signatures add complexity without proportionate benefit when the tool does not maintain user identity.
-
-### 4.4 Practitioner Identification
-
-A stateless tool **should not** collect or store practitioner identity. The EHR's audit trail handles this: when a clinician pastes output into a patient record, the EHR logs who did it and when.
-
-Your output should not include a "Calculated by:" field that the practitioner fills in within your tool. This creates a false sense of authentication without any of the safeguards (credential verification, tamper-proof logging) that a proper identity system provides.
-
----
-
-## 5. Arithmetic Safety: Floating-Point and Rounding
-
-### 5.1 The Problem with Native JavaScript Floats
-
-JavaScript uses IEEE 754 double-precision binary floating-point arithmetic. The well-known consequence:
-
-```javascript
-0.1 + 0.2 === 0.30000000000000004  // true
-```
-
-In most applications, this is a cosmetic issue. **In clinical dosing calculations, it is a safety concern:**
-
-- Values at rounding boundaries may round in the wrong direction
-- Multi-step calculations accumulate representation errors
-- Display artifacts ("280.00000000000003 mL") erode clinician trust
-- Equality comparisons fail unexpectedly
-
-Research shows that errors in decimal point placement and mathematical calculation account for **59.5% of dosage errors** (Lesar et al., 1997). While IEEE 754 representation errors are orders of magnitude smaller than human arithmetic errors, a tool that introduces *any* arithmetic artifact undermines its purpose.
-
-### 5.2 Use a Decimal Arithmetic Library
-
-**This is a strong recommendation, not optional for safety-critical calculations.** Use a library that represents decimal values exactly:
-
-| Library | Size (min+gz) | Rounding Modes | Best For |
-|---------|--------------|----------------|----------|
-| **Decimal.js** | ~20 KB | 9 modes (including ROUND_HALF_UP, ROUND_DOWN) | Safety-critical applications with configurable rounding |
-| **big.js** | ~6 KB | Basic rounding | Minimal footprint, basic arithmetic |
-| **bignumber.js** | ~16 KB | Multiple modes | Financial applications |
-
-**Decimal.js** is the recommended choice for clinical calculators because:
-- It supports all clinically relevant rounding modes (see below)
-- `new Decimal('0.1').plus('0.2').toString() === '0.3'` -- no artifacts
-- Configurable precision (default 20 significant digits)
-- It is the arithmetic backend used by math.js itself
-
-**Critical implementation detail:** Always construct Decimal instances from **string representations**, not native floats. `new Decimal('0.1')` is exact. `new Decimal(0.1)` inherits the IEEE 754 representation error.
-
-### 5.3 Rounding Standards in Clinical Contexts
-
-#### USP <1160> (Pharmaceutical Calculations)
-
-The governing standard for pharmaceutical rounding is **USP General Chapter <1160>**:
-
-> "Numbers should not be rounded until the final calculations for the reportable value have been completed. Intermediate calculations may be rounded for reporting purposes, but the original (not rounded) value should be used for any additional required calculations."
-
-This means:
-- **Internal computation uses full precision throughout all intermediate steps**
-- **Rounding is applied only to the final output**
-- **Transcripts may show rounded intermediate values for readability, but the unrounded values must be used in subsequent calculations**
-
-#### Standard Rounding Mode
-
-USP <1160> prescribes **ROUND_HALF_UP**: if the digit to the right of the rounding position is 5 or greater, round up. This is the standard taught in pharmacy education.
-
-#### "Round Down for Safety"
-
-In certain clinical contexts, **rounding down** (toward zero) is standard practice:
-
-- **Pediatric dosing:** Many institutions round down to prevent overdose, particularly for neonatal patients
-- **Narrow therapeutic index drugs** (digoxin, insulin, chemotherapy agents): doses are either not rounded or rounded conservatively
-- **General tolerance:** No greater than 115% or less than 90% of the ordered value; narrower (5% or less) for narrow therapeutic index drugs
-
-Protocol/formula definitions should allow specifying the rounding mode per output, not hard-code a single mode.
-
-#### Syringe Increment Rounding
-
-Rounding to measurable syringe increments is common but **not universally standardized**. Increments depend on syringe size:
-
-| Syringe Size | Measurable Increment |
-|-------------|---------------------|
-| 1 mL | 0.01 mL |
-| 3 mL | 0.1 mL |
-| 5 mL | 0.2 mL |
-| 10 mL | 0.2 mL |
-| 20 mL | 1 mL |
-
-If your calculator produces volume outputs, consider allowing protocols to specify increment-based rounding in addition to decimal-place rounding.
-
-### 5.4 Clinically Meaningful Precision by Calculation Type
-
-There is no point computing to 20 decimal places if the clinical measurement is accurate to 1 decimal place. Match your **display precision** (not your internal precision) to clinical reality:
-
-| Calculation Type | Display Precision | Rationale |
-|-----------------|-------------------|-----------|
-| Weight-based dose (mg) | 1-2 decimal places | Limited by scale accuracy (~0.1 kg) |
-| Volume (oral liquid) | 0.1 mL (>1 mL); 0.01 mL (<1 mL) | Limited by syringe graduations |
-| BSA-based dose | 2 decimal places on BSA (m^2) | BSA formulas themselves have ~5% inherent error |
-| IV infusion rate | 0.1 mL/hr (volumetric pump) | Limited by pump resolution |
-| Tablet doses | Whole or half tablets | Limited by physical divisibility |
-| Concentration | 2-3 significant figures | Limited by assay precision |
-
----
-
-## 6. Expression Engine Safety
-
-If your calculator evaluates user-defined or protocol-defined formulas (as opposed to hard-coded calculations), the expression evaluation engine is the single most critical safety component.
-
-### 6.1 Never Use eval() or new Function()
-
-This should go without saying, but: **never evaluate formula strings using JavaScript's built-in code execution mechanisms.** `eval()`, `new Function()`, and `setTimeout` with string arguments all execute arbitrary JavaScript, creating both security vulnerabilities and non-deterministic behavior.
-
-### 6.2 Known Vulnerabilities in Expression Libraries
-
-Before choosing a library, be aware:
-
-- **expr-eval:** CVE-2025-12735 (CVSS 9.8, Critical) -- remote code execution via crafted context objects. All versions through 2.0.2 are affected. The project is unmaintained with no fix. **Do not use.** A patched fork (expr-eval-fork v3.0.0+) exists.
-- **math.js:** Historical sandbox escape vulnerabilities (e.g., via prototype chain traversal like `Math.floor.constructor("return 1")()`). The library has been patched, but the attack surface is large due to the library's breadth.
-
-### 6.3 Recommended Approaches
-
-For clinical calculators with a **restricted expression grammar** (arithmetic, comparisons, boolean logic, variable references), the following approaches are safe:
-
-| Approach | Pros | Cons |
-|----------|------|------|
-| **Custom recursive descent parser** (~200-400 lines) | Total control over grammar; zero supply-chain risk; tiny bundle; deterministic by construction | Development and testing cost; must handle edge cases yourself |
-| **jsep (parser) + custom evaluator** | Mature, well-tested parser; you control the evaluator; ~5 KB | Still requires writing the evaluator |
-| **Filtrex** | Sandboxed compilation; no loops or recursion possible; ~10 KB | Spreadsheet-oriented syntax; less control over grammar |
-
-For a restricted grammar (arithmetic operators, comparisons, boolean operators, parentheses, and variable references), a custom parser is **the strongest safety choice** for a clinical tool. The grammar is simple enough to be tractable, and it eliminates:
-- Supply chain risk (no third-party CVEs)
-- Sandbox escape risk (no sandbox to escape -- the language simply cannot express dangerous operations)
-- Non-determinism (no hidden state, no closures over external scope)
-
-### 6.4 Expression Engine Design Principles
-
-Regardless of implementation approach:
-
-1. **The grammar must be closed.** Define exactly which operations are allowed. Anything not explicitly allowed is a parse error. For most clinical calculators: `+ - * /`, parentheses, comparisons (`< > <= >= == !=`), boolean operators (`&& || !`), numeric/string/boolean literals, and variable references.
-
-2. **No implicit type coercion.** `"5" + 3` should be a type error, not `"53"` or `8`. Explicit types prevent an entire class of subtle bugs.
-
-3. **All variables must resolve from a known scope.** The evaluator should receive a flat scope map (constants, inputs, prior step outputs). Any reference to an undefined variable is a hard error, not `undefined` or `NaN`.
-
-4. **Division by zero is a hard error.** Do not produce `Infinity` or `NaN`. Halt the calculation and report the error.
-
-5. **Build transcript generation into the evaluator.** Each evaluation step should automatically capture the original expression, the substituted values, and the result. This is dramatically easier to do inside the evaluator than to reconstruct after the fact.
-
----
-
-## 7. Validation and Testing Standards
-
-### 7.1 Applicable Standards
-
-| Standard | Scope | Key Requirement |
-|----------|-------|----------------|
-| **IEC 62304** (voluntary for non-device software) | Medical device software lifecycle | Documented verification including testing; 100% branch coverage for Class C |
-| **GAMP 5** | Pharmaceutical computerized system validation | Risk-based validation; custom applications (Category 5) require the most extensive testing |
-| **FDA Computer Software Assurance (CSA)** | FDA-regulated software | Risk-based critical thinking approach; focus testing effort on highest-risk functions |
-| **USP <1160>** | Pharmaceutical calculations | Calculations must be verified for correctness |
-
-### 7.2 Test Case Categories for Clinical Calculators
-
-Every calculation protocol/formula should ship with test cases covering:
-
-1. **Happy path:** Standard inputs producing expected outputs
-2. **Boundary values:** For every numeric input and constraint:
-   - At minimum, below minimum, just above minimum
-   - At maximum, above maximum, just below maximum
-   - At zero, negative values (if applicable)
-3. **Unit conversions:** If the tool accepts multiple input units, test each conversion path. Include round-trip verification (convert to canonical unit and back).
-4. **Rounding boundaries:** Values that fall exactly on rounding thresholds (e.g., x.x5 for ROUND_HALF_UP)
-5. **Floating-point edge cases:** Inputs known to produce IEEE 754 artifacts (e.g., 33.33 kg with a 3 mL/kg rate)
-6. **Branch coverage:** Every conditional path exercised
-7. **Constraint triggers:** Values just inside and just outside each constraint boundary
-8. **Safety check / gate logic:** Every gate type in pass and fail states
-9. **Error conditions:** Division by zero, undefined variables, type mismatches
-10. **Clinically implausible results:** Outputs that are mathematically correct but should trigger warnings or hard stops
-
-### 7.3 How Many Test Cases?
-
-There is no fixed number. The standard is **risk-based coverage:**
-
-- Every execution path must be exercised by at least one test
-- Every boundary condition must be tested from both sides
-- For a protocol with N branches, you need at minimum N+1 tests plus boundary cases
-- **100% branch coverage of the expression engine itself** is the IEC 62304 Class C standard and is achievable for a restricted grammar
-
-### 7.4 Regression Testing
-
-Include "golden" regression tests: specific input/output pairs **verified by independent hand calculation** that run on every build. These catch regressions in the expression engine, rounding logic, and unit conversion. They are the last line of defense against subtle changes in behavior.
-
----
-
-## 8. Controlled Substance Considerations
-
-If your calculator is used for controlled substance dosing, additional considerations apply.
-
-### 8.1 DEA Record-Keeping (21 CFR Part 1306)
-
-Every transaction involving a controlled substance must be accurately recorded. Records must show the flow from acquisition to administration to disposal. Records for Schedule III-V must be "readily retrievable" with a minimum 2-year retention.
-
-**Your tool does not prescribe or dispense** -- it calculates. DEA record-keeping requirements do not apply to the tool itself. However, the calculation output will likely become part of DEA-auditable records in the clinical setting. Design the output to be self-contained and intelligible to a non-technical auditor.
-
-### 8.2 EPCS (Electronic Prescribing for Controlled Substances)
-
-21 CFR Part 1311 governs electronic prescribing of controlled substances, including two-factor authentication, FIPS 140-2 cryptographic compliance, and tamper-evident audit trails. **EPCS does not apply to calculators** -- only to prescribing systems.
-
-However: **if your tool ever stores transcripts server-side, EPCS audit trail requirements could attach.** The stateless architecture is protective.
-
-### 8.3 ISMP High-Alert Medication Requirements
-
-The Institute for Safe Medication Practices classifies many controlled substances as **high-alert medications**. ISMP guidelines are not legally binding but represent the standard of care. Key requirements for high-alert medication tools:
-
-- **Weight must be an explicit, validated input** -- not estimated or carried forward from a previous encounter
-- **Unit conversion must be auditable** -- show original value/unit AND converted value/unit. ISMP documents multiple cases of kg/lb confusion causing 2.2x dosing errors.
-- **Dose range checking is essential** -- hard stops for values exceeding safe ranges
-- **The transcript supports independent double-checking** -- a second practitioner can verify inputs and outputs without being influenced by the first practitioner's expectations
-
-### 8.4 Session Identification
-
-Even in a stateless tool, each calculation "run" should generate a **unique session identifier** (UUID v4) included in the output. This allows clinical records to cross-reference specific calculations if questions arise during audit.
-
----
-
-## 9. Architecture Recommendations
-
-Based on the regulatory and safety research above, the following architectural patterns are recommended for non-PHI clinical calculators:
-
-### 9.1 Be Stateless
-
-Store nothing. No user accounts, no session data, no calculation history, no PHI. This keeps you outside:
-- HIPAA Security Rule (no ePHI to protect)
-- 21 CFR Part 11 (no electronic records to manage)
-- EPCS audit trail requirements (no prescribing records)
-- Data breach notification obligations (no data to breach)
-
-The moment you add server-side storage, many of these frameworks potentially attach.
-
-### 9.2 Make Protocols/Formulas Declarative and Immutable
-
-Define calculation logic as data (e.g., JSON), not code. Once validated and confirmed, a protocol version is immutable -- never edited, only superseded by a new version. This provides:
-- **Auditability:** The protocol that produced a past calculation can always be retrieved and verified
-- **Reproducibility:** Given the same protocol version and inputs, the same output is guaranteed
-- **Tamper-evidence:** SHA-256 hash of the protocol definition, embedded in every output transcript
-
-### 9.3 Show Your Work
-
-Every calculation output must include a full transcript: inputs with units, formula/expression with substituted values, intermediate results, rounding decisions, constraint checks, and final outputs. This is not a nice-to-have -- it directly satisfies FDA CDS Criterion 4 and supports virtually every downstream compliance obligation.
-
-### 9.4 Use Decimal Arithmetic
-
-Use a decimal arithmetic library (Decimal.js or equivalent) for all numeric computation. Never pass clinical values through native IEEE 754 floats. Construct decimal values from string representations of inputs.
-
-### 9.5 Validate at Build Time, Interpret at Runtime
-
-If your tool uses a protocol-driven architecture:
-- **Build time:** Validate protocol schemas, parse all expressions, check for undefined variable references, run all test vectors, compute content hashes
-- **Runtime:** The same expression evaluator interprets the same validated protocol JSON
-
-This ensures no protocol ships without passing validation, while keeping a single source of truth (the protocol JSON) that is both the audited artifact and the executed artifact.
-
-### 9.6 Generate Session IDs and Timestamps
-
-Every calculation run should produce:
-- A UUID v4 session identifier
-- An ISO 8601 timestamp with timezone offset
-- The protocol/formula version and content hash
-- The tool name and version
-
-These cost nothing to generate and provide the metadata needed for downstream audit trail integration.
-
----
-
-## 10. Summary Decision Matrix
-
-| Regulation / Standard | Applies to Stateless Non-PHI Calculator? | Action Required |
-|----------------------|----------------------------------------|-----------------|
-| **FDA Medical Device Regulation** | Likely excluded under Cures Act CDS exclusion | Design for Criterion 4 transparency (show your work) |
-| **IEC 62304** | No (not a medical device if CDS exclusion applies) | Adopt voluntarily: test vectors, version control, traceability |
-| **HIPAA Security Rule** | No (no ePHI stored) | Output format should be audit-trail-friendly |
-| **21 CFR Part 11** | No (no electronic records maintained) | Do not add server-side storage or electronic signatures |
-| **Joint Commission** | No (applies to the facility) | Output must support facility documentation compliance |
-| **CMS Documentation** | No (applies to the provider) | Output must be complete enough for billing documentation |
-| **USP <795> / <797>** | No (applies to pharmacy compounding) | Strongest model for calculation record format |
-| **ISMP Best Practices** | No (applies to clinical practice) | High-alert medication tools should implement ISMP safeguards |
-| **DEA Record-Keeping** | No (tool does not prescribe or dispense) | Output may enter DEA-auditable records; design accordingly |
-| **EPCS (21 CFR 1311)** | No (tool does not prescribe) | Avoid adding features that would trigger applicability |
-| **ONC Certification** | No (unless seeking certification) | SHA-256 and provenance align with certified HIT standards |
-| **EU MDR** | Possibly (more aggressive classification) | Consult EU regulatory counsel if tool will be used in EU |
-
----
-
-## 11. Sources
+## 14. Sources
 
 ### FDA and Device Classification
-- FDA Revised CDS Guidance, January 2026 -- [Covington Analysis](https://www.cov.com/en/news-and-insights/insights/2026/01/5-key-takeaways-from-fdas-revised-clinical-decision-support-cds-software-guidance)
-- FDA CDS Guidance Updates -- [FDA Law Blog](https://www.thefdalawblog.com/2026/01/a-busy-day-in-the-cdrh-neighborhood-updates-to-the-cds-and-general-wellness-guidance-documents/)
-- FDA 2026 CDS Compliance Expectations -- [CITI Program](https://about.citiprogram.org/blog/clinical-decision-support-compliance-fdas-2026-expectations/)
-- FDA SaMD Risk Classification -- [OpenRegulatory](https://openregulatory.com/articles/fda-risk-classification-for-software-as-a-medical-device-samd)
+- FDA, *Clinical Decision Support Software* (final; issued Jan 29, 2026; supersedes Jan 6, 2026 version) -- [FDA](https://www.fda.gov/media/109618/download)
+- FDA, *Policy for Device Software Functions and Mobile Medical Applications* (Sept 28, 2022) -- [FDA](https://www.fda.gov/media/80958/download)
+- FD&C Act §520(o)(1)(E) (as quoted in the CDS guidance, §II)
+- Executive Order 14434, *Inaugurating the Era of Super Intelligence* (Sept 29, 2026; 91 FR 63129) -- [Federal Register](https://www.federalregister.gov/documents/2026/10/02/2026-20321/inaugurating-the-era-of-super-intelligence)
+- 15 U.S.C. 9401(3), definition of artificial intelligence -- [LII](https://www.law.cornell.edu/uscode/text/15/9401)
+
+### EU and UK Device Classification
+- MDCG 2019-11 rev.1, *Qualification and Classification of Software* (June 2025) -- [European Commission](https://health.ec.europa.eu/document/download/b45335c5-1679-4c71-a91c-fc7a4d37f12b_en?filename=mdcg_2019_11_en.pdf)
+- Regulation (EU) 2017/745 (MDR), Annex VIII Rule 11 -- [EUR-Lex](https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:32017R0745)
+- Proposal COM(2025) 1023, MDR/IVDR targeted revision, procedure 2025/0404(COD) -- [Legislative Observatory](https://oeil.europarl.europa.eu/oeil/en/procedure-file?reference=2025/0404(COD))
+- Regulation (EU) 2026/1744 (Digital Omnibus on AI), amending Regulation (EU) 2024/1689 -- [EUR-Lex](https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=OJ:L_202601744)
+- Commission Guidelines on the definition of an AI system, C(2025) 5053 final -- [AI Act Service Desk](https://ai-act-service-desk.ec.europa.eu/sites/default/files/2026-01/guide-definition_en.pdf)
+- MHRA, *Medical device stand-alone software including apps (including IVDMDs)* v1.10g -- [GOV.UK](https://assets.publishing.service.gov.uk/media/6abf6c8c943e890cb55e5e52/Medical_device_stand-alone_software_including_apps__including_IVDMDs.pdf)
+- MHRA, Appendix 2 – Clinical calculators -- [GOV.UK](https://assets.publishing.service.gov.uk/media/64a7d23c7a4c230013bba33e/Appendix_2_-_clinical_calculators.pdf)
 
 ### IEC 62304 and Software Lifecycle
-- IEC 62304 In-Depth Guide -- [Jama Software](https://www.jamasoftware.com/blog/an-in-depth-guide-to-iec-62304-software-lifecycle-processes-for-medical-devices/)
-- IEC 62304 for AI and Other Technologies -- [AAMI](https://array.aami.org/content/news/application-iec-62304-ai-and-other-technologies-s-not-rocket-science-s-computer-science)
-- IEC 62304 Safety Classes -- [Johner Institute](https://blog.johner-institute.com/iec-62304-medical-software/safety-class-iec-62304/)
+- IEC 62304:2006+AMD1:2015 CSV (ed. 1.1; stability date 2028) -- [IEC Webstore](https://webstore.iec.ch/en/publication/22794)
+- IEC 62304 for AI and Other Technologies -- [AAMI](https://array.aami.org/content/news/application-iec-62304-ai-and-other-technologies-s-not-rocket-science-s-computer-science) (secondary; source of the AAMI quote in §2.5)
 
 ### Audit Trails and Record-Keeping
-- Joint Commission Medical Record Documentation -- [Barrins & Associates](https://barrins-assoc.com/tjc-cms-blog/hospitals/closed-medical-records-reviews-tjc-survey-feedback/)
-- CMS Documentation Requirements -- [HHS Fact Sheet](https://www.hhs.gov/guidance/document/complying-medical-record-documentation-requirements-fact-sheet)
-- HIPAA Audit Trail Requirements -- [AuditBoard](https://auditboard.com/blog/hipaa-audit-trail-requirements)
-- 21 CFR Part 11 Scope and Application -- [FDA Guidance](https://www.fda.gov/regulatory-information/search-fda-guidance-documents/part-11-electronic-records-electronic-signatures-scope-and-application)
-- 21 CFR Part 11 Applicability Assessment -- [SimplerQMS](https://simplerqms.com/21-cfr-part-11-applicability-assessment/)
+- Joint Commission, Accreditation 360 MM/IM chapter changes (webinar transcript, Oct 2025) -- [Joint Commission](https://digitalassets.jointcommission.org/api/public/content/03b59f35a60f4558a4948e48ccb2d415)
+- Joint Commission, National Performance Goals effective January 2026, Hospital Program -- [Joint Commission](https://digitalassets.jointcommission.org/api/public/content/9ca80055182b4274842a5780a94f2c82)
+- CMS documentation requirements -- [HHS Fact Sheet](https://www.hhs.gov/guidance/document/complying-medical-record-documentation-requirements-fact-sheet)
+- 45 CFR 164.312(b), Audit controls -- [eCFR](https://www.ecfr.gov/current/title-45/section-164.312)
+- HIPAA Security Rule NPRM (Jan 6, 2025; 90 FR 898; RIN 0945-AA22) -- [Federal Register](https://www.federalregister.gov/documents/2025/01/06/2024-30983/hipaa-security-rule-to-strengthen-the-cybersecurity-of-electronic-protected-health-information) · [Unified Agenda status](https://www.reginfo.gov/public/do/eAgendaViewRule?pubId=202510&RIN=0945-AA22)
+- 21 CFR Part 11 -- [eCFR](https://www.ecfr.gov/current/title-21/part-11)
+- FDA, *Part 11, Electronic Records; Electronic Signatures — Scope and Application* -- [FDA](https://www.fda.gov/regulatory-information/search-fda-guidance-documents/part-11-electronic-records-electronic-signatures-scope-and-application)
+- FDA, *Electronic Systems, Electronic Records, and Electronic Signatures in Clinical Investigations: Q&A* (Oct 2024) -- [FDA](https://www.fda.gov/media/166215/download)
 
 ### Provenance and Integrity
+- ONC HTI-1 Final Rule (89 FR 1192; effective Feb 8, 2024) -- [Federal Register](https://www.federalregister.gov/documents/2024/01/09/2023-28857/health-data-technology-and-interoperability-certification-program-updates-algorithm-transparency-and)
+- ONC HTI-5 Final Rule, *ONC Deregulatory Actions To Unleash Prosperity* (91 FR 67916; effective Dec 28, 2026) -- [Federal Register](https://www.federalregister.gov/documents/2026/10/28/2026-21943/health-data-technology-and-interoperability-onc-deregulatory-actions-to-unleash-prosperity)
 - ONC Integrity Test Method -- [HealthIT.gov](https://www.healthit.gov/test-method/integrity)
 - ONC USCDI Provenance Data Class -- [HealthIT.gov](https://www.healthit.gov/isp/uscdi-data-class/provenance)
-- ONC HTI-1 Final Rule -- [Federal Register](https://www.federalregister.gov/documents/2024/01/09/2023-28857/health-data-technology-and-interoperability-certification-program-updates-algorithm-transparency-and)
-- ONC DSI Criterion Resource Guide -- [HealthIT.gov](https://www.healthit.gov/sites/default/files/page/2024-05/DSI-Criterion-Resource-Guide_508.pdf)
 - FHIR Provenance Resource -- [HL7 FHIR](https://build.fhir.org/provenance.html)
-- SHA-256 in Evidence Authentication -- [PageFreezer](https://blog.pagefreezer.com/sha-256-benefits-evidence-authentication)
-- EMR Manipulation Detection -- [Evidence Solutions](https://evidencesolutions.com/digital-evidence-articles/electronic-medical-records-manipulation-detection-legal-ramifications)
+- RO-Crate (planned packaging for protocol releases) -- [researchobject.org](https://www.researchobject.org/ro-crate/)
 
 ### Timestamps and Interoperability
 - HL7 Timekeeping -- [HL7 Confluence](https://confluence.hl7.org/spaces/SEC/pages/281217656/1.+Time+Keeping)
-- HL7 Date/Time Formats -- [iMatix Guide](https://imatix.com/mastering-hl7-date-and-time-formats-a-guide-for-healthcare-integration)
-- HL7 FHIR CPG Implementation Guide -- [HL7](https://hl7.org/fhir/uv/cpg/)
 - FHIR Dosage Data Type -- [HL7 FHIR](http://hl7.org/fhir/dosage.html)
 - CDS Hooks v2.0.1 -- [HL7](https://cds-hooks.hl7.org/)
-- CDC Opioid Prescribing Guideline IG -- [HL7 Build](https://build.fhir.org/ig/cqframework/opioid-cds-r4/)
 
 ### Pharmaceutical Calculations and Rounding
-- USP <1160> Pharmaceutical Calculations -- [USP](https://doi.usp.org/USPNF/USPNF_M99873_06_01.html)
-- SafeMedicate Rounding Guidelines -- [SafeMedicate](https://safemedicate.com/downloads/resources/rounding.pdf)
+- USP General Chapter <1160> *Pharmaceutical Calculations in Pharmacy Practice* -- [USP](https://doi.usp.org/USPNF/USPNF_M99873_06_01.html) (subscription)
+- USP–NF General Notices 7.20 "Rounding Rules" -- [USP–NF Online](https://online.uspnf.com/) (subscription; text not verified this pass)
+- USP General Chapter <797> -- [USP](https://www.usp.org/compounding/general-chapter-797) (retention period not verified this pass)
 - Pediatric Dose Rounding Protocol -- [PMC](https://pmc.ncbi.nlm.nih.gov/articles/PMC9514771/)
 - Pediatric Dose Standardization -- [PMC](https://pmc.ncbi.nlm.nih.gov/articles/PMC8717617/)
 - Automated Dose-Rounding Recommendations -- [PMC](https://pmc.ncbi.nlm.nih.gov/articles/PMC3387858/)
 
-### Medication Safety
+### Medication Safety (not re-verified this pass)
 - ISMP Targeted Medication Safety Best Practices -- [ISMP](https://www.ismp.org/sites/default/files/attachments/2020-02/2020-2021%20TMSBP-%20FINAL_1.pdf)
 - ISMP High-Alert Medications List -- [ECRI](https://home.ecri.org/blogs/ismp-resources/high-alert-medications-in-acute-care-settings)
-- ISMP Weight-Based Dose Errors -- [ISMP Canada](https://ismpcanada.ca/wp-content/uploads/ISMPCSB2016-09-WeightBasedDoseErrors.pdf)
-- ISMP Independent Double Checks -- [ECRI](https://home.ecri.org/blogs/ismp-alerts-and-articles-library/independent-double-checks-worth-the-effort-if-used-judiciously-and-properly)
+- ISMP Canada, Weight-Based Dose Errors -- [ISMP Canada](https://ismpcanada.ca/wp-content/uploads/ISMPCSB2016-09-WeightBasedDoseErrors.pdf)
+- ISMP, Independent Double Checks: Worth the Effort if Used Judiciously and Properly -- [ECRI](https://home.ecri.org/blogs/ismp-alerts-and-articles-library/independent-double-checks-worth-the-effort-if-used-judiciously-and-properly)
 - NCC MERP Weight Documentation -- [NCC MERP](https://www.nccmerp.org/recommendations-weigh-patients-and-document-metric-weights-ensure-accurate-medication-dosing-adopted)
-- ASHP Medication Error Prevention -- [ASHP](https://www.ashp.org/-/media/assets/policy-guidelines/docs/guidelines/preventing-medication-errors-hospitals.ashx)
-- Errors in Medication Dosage Equations (Lesar et al., 1997) -- [PubMed](https://pubmed.ncbi.nlm.nih.gov/9559708/)
+
+### Clinical Evidence
+- Lesar TS, Briceland L, Stein DS.  Factors related to errors in medication prescribing.  *JAMA* 1997;277(4):312-7.  doi:[10.1001/jama.1997.03540280050033](https://doi.org/10.1001/jama.1997.03540280050033)
+- Lesar TS.  Errors in the use of medication dosage equations.  *Arch Pediatr Adolesc Med* 1998;152(4):340-4.  doi:[10.1001/archpedi.152.4.340](https://doi.org/10.1001/archpedi.152.4.340), PMID [9559708](https://pubmed.ncbi.nlm.nih.gov/9559708/)
+- Lesar TS.  Tenfold medication dose prescribing errors.  *Ann Pharmacother* 2002;36(12):1833-9.  doi:[10.1345/aph.1C032](https://doi.org/10.1345/aph.1C032)
+- Glover ML, Sussmane JB.  Assessing pediatrics residents' mathematical skills for prescribing medication.  *Acad Med* 2002;77(10):1007-10.  doi:[10.1097/00001888-200210000-00013](https://doi.org/10.1097/00001888-200210000-00013)
+- Kirk RC et al.  Computer calculated dose in paediatric prescribing.  *Drug Saf* 2005;28(9):817-24.  doi:[10.2165/00002018-200528090-00006](https://doi.org/10.2165/00002018-200528090-00006)
+- Koppel R et al.  Role of computerized physician order entry systems in facilitating medication errors.  *JAMA* 2005;293(10):1197-203.  doi:[10.1001/jama.293.10.1197](https://doi.org/10.1001/jama.293.10.1197)
+- Schiff GD et al.  Computerised physician order entry-related medication errors: analysis of reported errors and vulnerability testing of current systems.  *BMJ Qual Saf* 2015;24(4):264-71.  doi:[10.1136/bmjqs-2014-003555](https://doi.org/10.1136/bmjqs-2014-003555)
+- Kadmon G et al.  Computerized order entry with limited decision support to prevent prescription errors in a PICU.  *Pediatrics* 2009;124(3):935-40.  doi:[10.1542/peds.2008-2737](https://doi.org/10.1542/peds.2008-2737)
+- Bailey BR, Gaunt MJ, Grissinger M.  Update on medication errors associated with incorrect patient weights.  *Pa Patient Saf Advis* 2016;13(2):50-57 -- [PA PSA](https://patientsafety.pa.gov/ADVISORIES/Pages/201606_50.aspx)
+- Hirata KM et al.  Pediatric weight errors and resultant medication dosing errors in the emergency department.  *Pediatr Emerg Care* 2019;35(9):637-42.  doi:[10.1097/PEC.0000000000001277](https://doi.org/10.1097/PEC.0000000000001277)
+- Huckvale K et al.  Smartphone apps for calculating insulin dose: a systematic assessment.  *BMC Med* 2015;13:106.  doi:[10.1186/s12916-015-0314-7](https://doi.org/10.1186/s12916-015-0314-7)
+- Haffey F, Brady RR, Maxwell S.  A comparison of the reliability of smartphone apps for opioid conversion.  *Drug Saf* 2013;36(2):111-7.  doi:[10.1007/s40264-013-0015-0](https://doi.org/10.1007/s40264-013-0015-0)
+- Costantino RC et al.  Variability among online opioid conversion calculators.  *J Palliat Med* 2022;25(4):549-55.  doi:[10.1089/jpm.2021.0041](https://doi.org/10.1089/jpm.2021.0041)
+- Casten M et al.  Variability in opioid conversion calculators in critically ill children.  *Am J Health Syst Pharm* 2024;81(4):153-8.  doi:[10.1093/ajhp/zxad270](https://doi.org/10.1093/ajhp/zxad270)
+- Thimbleby H, Cairns P.  Reducing number entry errors: solving a widespread, serious problem.  *J R Soc Interface* 2010;7(51):1429-39.  doi:[10.1098/rsif.2010.0112](https://doi.org/10.1098/rsif.2010.0112)
+- Leveson NG, Turner CS.  An investigation of the Therac-25 accidents.  *Computer* 1993;26(7):18-41.  doi:[10.1109/MC.1993.274940](https://doi.org/10.1109/MC.1993.274940)
+- Koyama AK et al.  Effectiveness of double checking to reduce medication administration errors: a systematic review.  *BMJ Qual Saf* 2020;29(7):595-603.  doi:[10.1136/bmjqs-2019-009552](https://doi.org/10.1136/bmjqs-2019-009552)
+- Westbrook JI et al.  Associations between double-checking and medication administration errors: a direct observational study of paediatric inpatients.  *BMJ Qual Saf* 2021;30(4):320-30.  doi:[10.1136/bmjqs-2020-011473](https://doi.org/10.1136/bmjqs-2020-011473)
+- Douglass AM et al.  A randomized controlled trial on the effect of a double check on the detection of medication errors.  *Ann Emerg Med* 2018;71(1):74-82.  doi:[10.1016/j.annemergmed.2017.03.022](https://doi.org/10.1016/j.annemergmed.2017.03.022)
+- Goddard K, Roudsari A, Wyatt JC.  Automation bias: a systematic review of frequency, effect mediators, and mitigators.  *JAMIA* 2012;19(1):121-7.  doi:[10.1136/amiajnl-2011-000089](https://doi.org/10.1136/amiajnl-2011-000089)
+- Lyell D, Coiera E.  Automation bias and verification complexity: a systematic review.  *JAMIA* 2017;24(2):423-31.  doi:[10.1093/jamia/ocw105](https://doi.org/10.1093/jamia/ocw105)
+
+### FDA Recall Records
+- Insulet Omnipod 5 Android app, Z-0591-2024 (Class 1) -- [FDA](https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfRes/res.cfm?id=204607)
+- Insulet Omnipod 5 iOS app, Z-2016-2025 (Class 2) -- [FDA](https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfRes/res.cfm?id=214077)
+- GE Centricity Laboratory, Z-0865-2014 (Class 3) -- [FDA](https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfRes/res.cfm?id=117090)
+- Elekta MOSAIQ, Z-0221-2015 (Class 2) -- [FDA](https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfRes/res.cfm?id=131263)
+- RaySearch RayStation 4.7, Z-2785-2015 (Class 2) -- [FDA](https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfRes/res.cfm?id=137926)
 
 ### Controlled Substances
-- DEA EPCS Requirements -- [iBeta](https://www.ibeta.com/dea-epcs-requirements-a-clear-guide-for-prescriber-app-developers/)
-- State EPCS Mandates -- [RXNT](https://www.rxnt.com/epcs-mandates/)
-- Ketamine Regulatory Landscape -- [Innerwell](https://helloinnerwell.com/reflections/ketamine-laws-by-state)
-- Ketamine Laws by State -- [Harris Sliwoski](https://harris-sliwoski.com/ketamine-map/)
-- ASA Ketamine Safe Use Guidance -- [ASA](https://www.asahq.org/advocating-for-you/guidance/ketamine-safe-use)
-- AANA Ketamine Infusion Checklist -- [AANA](https://www.aana.com/file-download/ketamine-infusion-therapy-checklist/)
-- Ketamine Clinical Guidelines Review -- [PMC](https://pmc.ncbi.nlm.nih.gov/articles/PMC11094435/)
+- 21 CFR 1304.03 and 1304.04 (records; 2-year retention) -- [eCFR](https://www.ecfr.gov/current/title-21/part-1304)
+- 21 CFR Part 1311 (EPCS; §1311.08 FIPS 140-2 IBR; §1311.305 retention) -- [eCFR](https://www.ecfr.gov/current/title-21/part-1311)
+- NIST CMVP, FIPS 140-3 Transition Effort -- [NIST CSRC](https://csrc.nist.gov/projects/fips-140-3-transition-effort)
+- Colorado 4 CCR 755-1, Office of Natural Medicine Licensure (facilitators) -- [Colorado SOS](https://www.coloradosos.gov/CCR/DisplayRule.do?action=ruleinfo&ruleId=3453)
+- Colorado 1 CCR 213-1, Natural Medicine Division Rules (Rule 8030) -- [Colorado SOS](https://www.coloradosos.gov/CCR/DisplayRule.do?action=ruleinfo&ruleId=3450)
 
 ### Expression Engine Safety
+- CVE-2025-12735 -- [NVD](https://nvd.nist.gov/vuln/detail/CVE-2025-12735) · [GitHub Advisory GHSA-jc85-fpwf-qm7x](https://github.com/advisories/GHSA-jc85-fpwf-qm7x) · [CERT/CC VU#263614](https://kb.cert.org/vuls/id/263614)
+- expr-eval-fork (patched ≥3.0.1) -- [npm](https://www.npmjs.com/package/expr-eval-fork)
 - math.js Security Documentation -- [math.js](https://mathjs.org/docs/expressions/security.html)
 - math.js Sandbox Escape Research -- [jwlss.pw](https://jwlss.pw/mathjs/)
-- CVE-2025-12735 (expr-eval RCE) -- [NVD](https://nvd.nist.gov/vuln/detail/CVE-2025-12735)
-- Filtrex Safe Expression Compiler -- [GitHub](https://github.com/joewalnes/filtrex)
-- jsep Expression Parser -- [GitHub](https://ericsmekens.github.io/jsep/)
+- Filtrex -- [GitHub](https://github.com/joewalnes/filtrex)
+- jsep -- [jsep](https://ericsmekens.github.io/jsep/)
 
 ### Decimal Arithmetic
-- Decimal.js -- [GitHub](https://github.com/MikeMcl/decimal.js)
-- Decimal.js API and Rounding Modes -- [Documentation](https://mikemcl.github.io/decimal.js/)
+- Decimal.js -- [GitHub](https://github.com/MikeMcl/decimal.js) · [API docs](https://mikemcl.github.io/decimal.js/)
 - IEEE 754-2019 -- [IEEE](https://ieeexplore.ieee.org/document/8766229)
-- What Every Computer Scientist Should Know About Floating-Point Arithmetic -- [Oracle](https://docs.oracle.com/cd/E19957-01/806-3568/ncg_goldberg.html)
+- Goldberg, *What Every Computer Scientist Should Know About Floating-Point Arithmetic* -- [Oracle](https://docs.oracle.com/cd/E19957-01/806-3568/ncg_goldberg.html)
 
-### Validation and Functional Safety
+### Validation and Clinical Trials
+- FDA, *Computer Software Assurance for Production and Quality Management System Software* (Feb 3, 2026) -- [FDA](https://www.fda.gov/media/188844/download)
+- ICH E6(R3) Good Clinical Practice (Step 4, Jan 6, 2025; FDA final Sept 2025) -- [ICH](https://database.ich.org/sites/default/files/ICH_E6%28R3%29_Step4_FinalGuideline_2025_0106.pdf)
 - GAMP 5 Second Edition -- [ISPE](https://ispe.org/publications/guidance-documents/gamp-5-guide-2nd-edition)
-- FDA Computer Software Assurance -- [ISPE](https://ispe.org/pharmaceutical-engineering/march-april-2024/computer-software-assurance-and-critical-thinking)
-- IEC 61508 Functional Safety -- [Wikipedia](https://en.wikipedia.org/wiki/IEC_61508)
-- ICH E6(R3) GCP Guideline -- [ICH](https://database.ich.org/sites/default/files/ICH_E6(R3)_Step4_FinalGuideline_2025_0106.pdf)
 
----
-
-*This document was compiled from primary regulatory sources, industry standards, and published research. It is intended as technical guidance for software developers, not as legal or regulatory advice. Organizations deploying clinical calculation tools should consult with regulatory counsel for formal classification determinations.*
+### This Review
+- Primary-source citation check -- [`review-2026-11/citations.md`](review-2026-11/citations.md)
+- Literature review -- [`review-2026-11/literature.md`](review-2026-11/literature.md)
+- Red-team reports (Vex, two rounds, against commit `3ee166b`) -- [`review-2026-11/red-team.md`](review-2026-11/red-team.md)
