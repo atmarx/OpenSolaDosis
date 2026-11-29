@@ -34,7 +34,8 @@
 
 .settingsBar {
   position: fixed;
-  top: 0;
+  /* Sit below the shared xram.net demo bar when it's injected; 0 without it. */
+  top: var(--xram-bar-height, 0px);
   right: 0;
   z-index: 100;
   display: flex;
