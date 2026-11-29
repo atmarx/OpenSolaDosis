@@ -2,6 +2,9 @@ import { useEffect, useRef } from "preact/hooks";
 import meta from "../../meta.json";
 import styles from "./HelpModal.module.css";
 
+const REGULATORY_DOC_URL =
+  "https://github.com/atmarx/OpenSolaDosis/blob/main/reports/regulatory-guidance-clinical-calculators.md";
+
 interface Props {
   open: boolean;
   onClose: () => void;
@@ -187,6 +190,18 @@ export function HelpModal({ open, onClose }: Props) {
               <li>Closing the tab destroys all calculation data</li>
               <li>The only persistent data is your theme/background preference</li>
             </ul>
+          </section>
+
+          <hr class={styles.hr} />
+
+          <section>
+            <h3>Is This a Medical Device?</h3>
+            <p>Often, yes — it depends on who uses it, for what, and where.  Dose calculators are
+              generally medical devices in the EU and UK, and in the US they fall outside FDA's
+              device definition only under narrow conditions.  The{" "}
+              <a href={REGULATORY_DOC_URL} target="_blank" rel="noopener noreferrer">regulatory
+              guidance</a> walks through it, including what our own red team found in this
+              engine.  Not legal advice.</p>
           </section>
         </div>
       </div>
