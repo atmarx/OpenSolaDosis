@@ -1,5 +1,13 @@
 import { z } from "zod";
 
+// ─── Identifiers ──────────────────────────────────────────────
+// Names end up in expressions, file paths and generated code, so they are
+// restricted at the schema, not escaped downstream.
+
+export const Slug = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "must be lowercase letters, digits and single hyphens");
+export const SemVer = z.string().regex(/^\d+\.\d+\.\d+$/, "must be MAJOR.MINOR.PATCH");
+export const Ident = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/, "must be a plain identifier");
+
 // ─── Constants ────────────────────────────────────────────────
 
 const ConstantSchema = z.strictObject({
@@ -11,7 +19,7 @@ const ConstantSchema = z.strictObject({
 // ─── Fields ───────────────────────────────────────────────────
 
 const NumberFieldSchema = z.strictObject({
-  id: z.string(),
+  id: Ident,
   label: z.string(),
   type: z.literal("number"),
   unit: z.string(),
@@ -24,7 +32,7 @@ const NumberFieldSchema = z.strictObject({
 });
 
 const IntegerFieldSchema = z.strictObject({
-  id: z.string(),
+  id: Ident,
   label: z.string(),
   type: z.literal("integer"),
   unit: z.string().optional(),
@@ -35,7 +43,7 @@ const IntegerFieldSchema = z.strictObject({
 });
 
 const BooleanFieldSchema = z.strictObject({
-  id: z.string(),
+  id: Ident,
   label: z.string(),
   type: z.literal("boolean"),
   required: z.boolean(),
@@ -43,7 +51,7 @@ const BooleanFieldSchema = z.strictObject({
 });
 
 const EnumFieldSchema = z.strictObject({
-  id: z.string(),
+  id: Ident,
   label: z.string(),
   type: z.literal("enum"),
   options: z.array(z.strictObject({ value: z.string(), label: z.string() })),
@@ -52,11 +60,11 @@ const EnumFieldSchema = z.strictObject({
 });
 
 const StringFieldSchema = z.strictObject({
-  id: z.string(),
+  id: Ident,
   label: z.string(),
   type: z.literal("string"),
   required: z.boolean(),
-  maxLength: z.number().optional(),
+  maxLength: z.number().int().positive().optional(),
   helpText: z.string().optional(),
 });
 
@@ -71,7 +79,7 @@ export const FieldSchema = z.discriminatedUnion("type", [
 // ─── Gates ────────────────────────────────────────────────────
 
 const BooleanGateSchema = z.strictObject({
-  id: z.string(),
+  id: Ident,
   label: z.string(),
   type: z.literal("boolean"),
   expected: z.boolean(),
@@ -80,7 +88,7 @@ const BooleanGateSchema = z.strictObject({
 });
 
 const AttestationGateSchema = z.strictObject({
-  id: z.string(),
+  id: Ident,
   label: z.string(),
   type: z.literal("attestation"),
   expectedText: z.string(),
@@ -89,7 +97,7 @@ const AttestationGateSchema = z.strictObject({
 });
 
 const NumberCompareGateSchema = z.strictObject({
-  id: z.string(),
+  id: Ident,
   label: z.string(),
   type: z.literal("numberCompare"),
   fieldRef: z.string(),
@@ -124,7 +132,7 @@ const StepBranchSchema = z.union([
 ]);
 
 const ExpressionStepSchema = z.strictObject({
-  id: z.string(),
+  id: Ident,
   label: z.string(),
   type: z.literal("expression"),
   expression: z.string(),
@@ -135,7 +143,7 @@ const ExpressionStepSchema = z.strictObject({
 });
 
 const ConditionalStepSchema = z.strictObject({
-  id: z.string(),
+  id: Ident,
   label: z.string(),
   type: z.literal("conditional"),
   condition: z.string(),
@@ -148,7 +156,7 @@ const ConditionalStepSchema = z.strictObject({
 });
 
 const LookupStepSchema = z.strictObject({
-  id: z.string(),
+  id: Ident,
   label: z.string(),
   type: z.literal("lookup"),
   ref: z.string(),
@@ -169,7 +177,7 @@ const StepSchema = z.discriminatedUnion("type", [
 const ConstraintThresholdSchema = z.union([z.number(), z.string()]);
 
 const RangeConstraintSchema = z.strictObject({
-  id: z.string(),
+  id: Ident,
   type: z.literal("range"),
   ref: z.string(),
   min: ConstraintThresholdSchema.optional(),
@@ -179,7 +187,7 @@ const RangeConstraintSchema = z.strictObject({
 });
 
 const CompareConstraintSchema = z.strictObject({
-  id: z.string(),
+  id: Ident,
   type: z.literal("compare"),
   left: z.string(),
   operator: z.enum(["<", ">", "<=", ">=", "==", "!="]),
@@ -221,11 +229,11 @@ const ProtocolMetadataSchema = z.strictObject({
 
 export const ProtocolSchema = z
   .strictObject({
-    protocolId: z.string(),
-    version: z.string(),
+    protocolId: Slug,
+    version: SemVer,
     metadata: ProtocolMetadataSchema,
     fields: z.array(FieldSchema),
-    constants: z.record(z.string(), ConstantSchema),
+    constants: z.record(Ident, ConstantSchema),
     gates: z.array(GateSchema),
     steps: z.array(StepSchema),
     constraints: z.array(ConstraintSchema),
@@ -255,7 +263,7 @@ export const ProtocolSchema = z
 // ─── Test Vector ──────────────────────────────────────────────
 
 export const TestVectorSchema = z.strictObject({
-  id: z.string(),
+  id: z.string().min(1),
   protocolRef: z.string(),
   description: z.string(),
   gates: z.record(z.string(), z.union([z.boolean(), z.string(), z.number()])),

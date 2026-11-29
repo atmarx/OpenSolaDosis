@@ -6,7 +6,7 @@
 import { parse as parseExpression } from "../src/engine/parser";
 import { canConvert } from "../src/engine/units";
 import { identifiers } from "../src/engine/ast";
-import type { Protocol, Step, StepBranch } from "../src/engine/types";
+import type { Protocol, Step, StepBranch, ASTNode } from "../src/engine/types";
 
 // ─── Semantic Validation ──────────────────────────────────────
 
@@ -169,6 +169,62 @@ export function validateSemantics(protocol: Protocol, filePath: string) {
       errors.push(`Gate '${gate.id}' compares non-numeric field '${field.id}'`);
     } else if ((field.unit ?? "") !== gate.unit) {
       errors.push(`Gate '${gate.id}' is in '${gate.unit}' but field '${field.id}' is in '${field.unit ?? "(no unit)"}'`);
+    }
+  }
+
+  // Check 10: string literals compared against an enum field must be one of
+  // its options.  `sweetness == "High"` against options [low, medium, high]
+  // is always false, and the branch it guards silently never runs.
+  const enumOptions = new Map(
+    protocol.fields.filter((f) => f.type === "enum").map((f) => [f.id, new Set(f.options.map((o) => o.value))])
+  );
+  const checkLiterals = (node: ASTNode, where: string) => {
+    if (node.type === "unary") checkLiterals(node.operand, where);
+    if (node.type !== "binary") return;
+    if (node.operator === "==" || node.operator === "!=") {
+      for (const [a, b] of [[node.left, node.right], [node.right, node.left]] as const) {
+        if (a.type === "identifier" && b.type === "string" && enumOptions.has(a.name) && !enumOptions.get(a.name)!.has(b.value)) {
+          errors.push(`${where}: "${b.value}" is not an option of enum field '${a.name}' (options: ${[...enumOptions.get(a.name)!].join(", ")})`);
+        }
+      }
+    }
+    checkLiterals(node.left, where);
+    checkLiterals(node.right, where);
+  };
+  for (const step of protocol.steps) {
+    const exprs: string[] =
+      step.type === "expression" ? [step.expression]
+      : step.type === "conditional" ? [step.condition, ...[step.then, step.else].flatMap((b) => ("expression" in b ? [b.expression] : []))]
+      : [];
+    for (const e of exprs) {
+      try { checkLiterals(parseExpression(e), `Step '${step.id}'`); } catch { /* reported by check 5 */ }
+    }
+  }
+
+  // Check 11: an expression step must produce a number.  A comparison,
+  // logical or '!' at the root can only produce a boolean.
+  for (const step of protocol.steps) {
+    if (step.type !== "expression") continue;
+    try {
+      const root = parseExpression(step.expression);
+      const boolRoot =
+        root.type === "boolean" ||
+        (root.type === "unary" && root.operator === "!") ||
+        (root.type === "binary" && ["==", "!=", "<", ">", "<=", ">=", "&&", "||"].includes(root.operator));
+      if (boolRoot || root.type === "string") {
+        errors.push(`Step '${step.id}' is an expression step but its expression can't produce a number`);
+      }
+    } catch { /* reported by check 5 */ }
+  }
+
+  // Check 12: summaryTemplate references resolve (forms already check this)
+  if (protocol.summaryTemplate) {
+    const builtins = new Set(["_protocolName", "_protocolVersion", "_protocolHash", "_sessionId", "_timestamp"]);
+    const known = new Set([...fieldIds, ...stepIds]);
+    for (const line of protocol.summaryTemplate) {
+      for (const m of line.matchAll(/\{\{(\w+)\}\}/g)) {
+        if (!builtins.has(m[1]) && !known.has(m[1])) errors.push(`summaryTemplate references unknown '${m[1]}'`);
+      }
     }
   }
 

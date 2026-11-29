@@ -17,12 +17,11 @@ export function renderField(
         <div class={shared.inputRow}>
           <input
             id={`field-${field.id}`}
-            type="number"
+            type="text"
+            inputMode="decimal"
+            autocomplete="off"
             class={shared.input}
             value={state.value}
-            min={field.min}
-            max={field.max}
-            step={field.type === "number" ? field.precision || "any" : 1}
             placeholder={field.type === "integer" ? "Enter whole number" : "Enter value"}
             onInput={(e) => onValue(field.id, (e.target as HTMLInputElement).value)}
           />
@@ -91,6 +90,8 @@ export function renderField(
           class={shared.input}
           value={state.value}
           maxLength={field.maxLength}
+          autocomplete="off"
+          spellcheck={false}
           placeholder="Enter text"
           onInput={(e) => onValue(field.id, (e.target as HTMLInputElement).value)}
         />

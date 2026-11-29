@@ -4,8 +4,14 @@ import "./fonts.css";
 import "./global.css";
 
 // Apply initial theme before first paint
-const stored = localStorage.getItem("dmtp-settings");
-const theme = stored ? JSON.parse(stored).theme : "system";
+// A corrupted or hand-edited value must not white-screen the app.
+let theme = "system";
+try {
+  const stored = localStorage.getItem("dmtp-settings");
+  if (stored) theme = JSON.parse(stored).theme ?? "system";
+} catch {
+  /* fall back to system */
+}
 const resolved =
   theme === "system"
     ? window.matchMedia("(prefers-color-scheme: dark)").matches

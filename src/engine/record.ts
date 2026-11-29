@@ -132,6 +132,7 @@ export function buildRecord(protocol: Protocol, result: RunResult): string {
   lines.push(RULE);
   lines.push(`Protocol: ${result.protocolId}@${result.protocolVersion}`);
   lines.push(`Protocol hash: ${result.protocolHash}`);
+  lines.push(`Engine: OpenSolaDosis ${result.engineVersion}`);
   lines.push(`Calculated: ${result.timestamp}`);
   lines.push(`Record ID: ${result.sessionId} (not stored anywhere; correlates copies of this record)`);
 

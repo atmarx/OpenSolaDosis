@@ -11,7 +11,8 @@ export function canonicalJson(data: unknown): string {
 function deepSortKeys(obj: unknown): unknown {
   if (Array.isArray(obj)) return obj.map(deepSortKeys);
   if (obj !== null && typeof obj === "object") {
-    const sorted: Record<string, unknown> = {};
+    // Null prototype: a "__proto__" key is stored as data, not swallowed.
+    const sorted: Record<string, unknown> = Object.create(null);
     for (const key of Object.keys(obj).sort()) {
       sorted[key] = deepSortKeys((obj as Record<string, unknown>)[key]);
     }

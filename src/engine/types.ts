@@ -320,6 +320,8 @@ export interface ConstraintResult {
 // ─── Run Result ──────────────────────────────────────────────
 
 export interface RunResult {
+  /** OpenSolaDosis engine release that produced this result. */
+  engineVersion: string;
   sessionId: string;
   timestamp: string;
   protocolId: string;

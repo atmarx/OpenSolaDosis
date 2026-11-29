@@ -122,6 +122,11 @@ export function Result({ protocol, result, onNewCalculation, onStartOver }: Prop
         </button>
       </div>
 
+      <p class={`${shared.helpText} no-print`}>
+        Nothing here is stored or sent anywhere.  Copy, print and export carry what you entered, though:
+        once it's on the clipboard, in Downloads or in a PDF, it's outside this tab and yours to protect.
+      </p>
+
       {/* Constraint details */}
       {result.constraintResults.length > 0 && (
         <>

@@ -23,13 +23,18 @@ export function applyRounding(raw: Decimal, spec: RoundingSpec): Decimal {
     }
     // Round to nearest multiple of increment:
     // result = round(value / increment) * increment
-    return value.div(increment).toDecimalPlaces(0, mode).times(increment);
+    return noNegativeZero(value.div(increment).toDecimalPlaces(0, mode).times(increment));
   }
 
   if (spec.decimals !== undefined) {
-    return value.toDecimalPlaces(spec.decimals, mode);
+    return noNegativeZero(value.toDecimalPlaces(spec.decimals, mode));
   }
 
   // No rounding config — return as-is
   return value;
+}
+
+/** -0.04 rounded to 1 dp is 0, not -0; don't let a sign survive on zero. */
+function noNegativeZero(d: Decimal): Decimal {
+  return d.isZero() ? new Decimal(0) : d;
 }

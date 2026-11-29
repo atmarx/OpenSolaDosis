@@ -21,6 +21,8 @@ import { evaluate, EvalError } from "./evaluator";
 import { applyRounding } from "./rounding";
 import { convert } from "./units";
 import { display, settle, toDecimal } from "./decimal";
+import { ENGINE_VERSION } from "./version";
+import { INVISIBLE_CONTROLS } from "./strict-json";
 
 // ─── Input Types ──────────────────────────────────────────────
 
@@ -177,6 +179,9 @@ export function run(input: RunInput): RunResult {
     .map((c) => c.constraintId);
 
   return {
+
+    engineVersion: ENGINE_VERSION,
+
     sessionId,
     timestamp,
     protocolId: protocol.protocolId,
@@ -206,6 +211,20 @@ function fieldError(field: Field, msg: string): Error {
  * canonical unit, after conversion), integer-ness, enum membership and
  * string length.  Throws with a user-facing message on any violation.
  */
+/**
+ * Check one input against its field declaration without running anything.
+ * Returns a user-facing message, or undefined when the input is acceptable.
+ * Intake forms use this so their fields obey the same rules as protocols.
+ */
+export function fieldInputError(field: Field, input: FieldInput): string | undefined {
+  try {
+    normalizeField(field, input);
+    return undefined;
+  } catch (e) {
+    return e instanceof Error ? e.message : String(e);
+  }
+}
+
 function normalizeField(
   field: Field,
   input: FieldInput
@@ -273,6 +292,9 @@ function normalizeField(
 
     case "string": {
       if (typeof input.value !== "string") throw fieldError(field, "must be text");
+      // Invisible bidi / zero-width characters can visually reorder a name
+      // or allergy line once pasted into a chart.
+      if (INVISIBLE_CONTROLS.test(input.value)) throw fieldError(field, "contains invisible formatting characters");
       if (field.maxLength !== undefined && input.value.length > field.maxLength) {
         throw fieldError(field, `longer than ${field.maxLength} characters`);
       }
@@ -589,6 +611,7 @@ function errorResult(
   error: string
 ): RunResult {
   return {
+    engineVersion: ENGINE_VERSION,
     sessionId,
     timestamp,
     protocolId: protocol.protocolId,

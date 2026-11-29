@@ -8,6 +8,11 @@
  *      wipes every hard stop while the file still shows them higher up.
  *   2. Numbers with more significant digits than a double can hold.  They
  *      are silently rounded before Decimal ever sees them.
+ *   3. Text that looks the same but isn't: non-NFC Unicode ("Café" in two
+ *      byte forms hashes two ways), and invisible bidi / zero-width
+ *      characters that can reorder or hide what a label says.
+ *   4. A "__proto__" key, which object-building code can drop or treat
+ *      specially, so its contents may escape the hash.
  *
  * This scanner walks the raw text once and reports both, with line numbers.
  * It does not build values; JSON.parse still does that afterwards.
@@ -20,6 +25,16 @@ export interface StrictJsonIssue {
 
 /** Doubles hold 15 significant decimal digits reliably. */
 const MAX_SAFE_SIG_DIGITS = 15;
+
+/** Bidi embeddings/overrides/isolates, zero-width chars, BOM, soft hyphen. */
+export const INVISIBLE_CONTROLS = /[\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF\u00AD]/;
+
+function textIssue(s: string): string | undefined {
+  if (s !== s.normalize("NFC")) return "is not Unicode NFC-normalized (looks identical, hashes differently)";
+  const m = INVISIBLE_CONTROLS.exec(s);
+  if (m) return `contains invisible control character U+${m[0].codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}`;
+  return undefined;
+}
 
 export function strictJsonIssues(text: string): StrictJsonIssue[] {
   const issues: StrictJsonIssue[] = [];
@@ -45,7 +60,12 @@ export function strictJsonIssues(text: string): StrictJsonIssue[] {
     let out = "";
     while (i < text.length) {
       const c = text[i];
-      if (c === '"') { i++; return out; }
+      if (c === '"') {
+        i++;
+        const problem = textIssue(out);
+        if (problem) issues.push({ line, message: `string ${JSON.stringify(out.slice(0, 40))} ${problem}` });
+        return out;
+      }
       if (c === "\\") {
         const n = text[i + 1];
         if (n === "u") {
@@ -90,6 +110,9 @@ export function strictJsonIssues(text: string): StrictJsonIssue[] {
         if (text[i] !== '"') fail("expected object key");
         const keyLine = line;
         const key = str();
+        if (key === "__proto__") {
+          issues.push({ line: keyLine, message: `key '__proto__' in ${path || "root"} is not allowed` });
+        }
         if (seen.has(key)) {
           issues.push({
             line: keyLine,

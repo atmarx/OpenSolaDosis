@@ -25,6 +25,13 @@ describe("strict JSON pre-flight (#8 duplicate keys)", () => {
     expect(strictJsonIssues('{"f": 0.45359237, "g": 1000000, "h": 1e-7}')).toHaveLength(0);
   });
 
+  it("flags non-NFC text, invisible controls and __proto__ (Vex round 2 #10, #11)", () => {
+    expect(strictJsonIssues(JSON.stringify({ label: "Cafe\u0301" }))[0].message).toMatch(/NFC/);
+    expect(strictJsonIssues(JSON.stringify({ label: "Caf\u00e9" }))).toEqual([]);
+    expect(strictJsonIssues(JSON.stringify({ label: "dose \u202Egm 01" }))[0].message).toMatch(/U\+202E/);
+    expect(strictJsonIssues('{"__proto__": {"max": 3500}}')[0].message).toMatch(/__proto__/);
+  });
+
   it("accepts every shipped protocol", async () => {
     const files = import.meta.glob<string>("../../protocols/**/*.json", { query: "?raw", import: "default", eager: true });
     expect(Object.keys(files).length).toBeGreaterThan(0);

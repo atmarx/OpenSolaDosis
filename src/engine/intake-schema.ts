@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { FieldSchema } from "./schema";
+import { FieldSchema, Slug, SemVer, Ident } from "./schema";
 
 // ─── Intake Form Schema ──────────────────────────────────────
 
@@ -11,15 +11,15 @@ const IntakeFormMetadataSchema = z.strictObject({
 });
 
 const IntakeSectionSchema = z.strictObject({
-  id: z.string(),
+  id: Ident,
   title: z.string(),
   description: z.string().optional(),
   fields: z.array(FieldSchema),
 });
 
 export const IntakeFormSchema = z.strictObject({
-  formId: z.string(),
-  version: z.string(),
+  formId: Slug,
+  version: SemVer,
   metadata: IntakeFormMetadataSchema,
   sections: z.array(IntakeSectionSchema).min(1),
   summaryTemplate: z.array(z.string()),

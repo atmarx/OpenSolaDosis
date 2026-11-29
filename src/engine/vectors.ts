@@ -48,11 +48,14 @@ export function checkVector(protocol: Protocol, vector: TestVector): string[] {
   for (const [k, v] of Object.entries(exp.intermediates ?? {})) {
     if (!same(result.intermediates[k], v)) problems.push(`intermediate.${k}: expected ${v}, got ${show(result.intermediates[k])}`);
   }
-  if (exp.warnings !== undefined && JSON.stringify(result.warnings) !== JSON.stringify(exp.warnings)) {
-    problems.push(`warnings: expected ${JSON.stringify(exp.warnings)}, got ${JSON.stringify(result.warnings)}`);
+  // Omitted means "none": a vector can't pass by forgetting to look.
+  const wantWarnings = exp.warnings ?? [];
+  const wantStops = exp.hardStops ?? [];
+  if (JSON.stringify(result.warnings) !== JSON.stringify(wantWarnings)) {
+    problems.push(`warnings: expected ${JSON.stringify(wantWarnings)}, got ${JSON.stringify(result.warnings)}`);
   }
-  if (exp.hardStops !== undefined && JSON.stringify(result.hardStops) !== JSON.stringify(exp.hardStops)) {
-    problems.push(`hardStops: expected ${JSON.stringify(exp.hardStops)}, got ${JSON.stringify(result.hardStops)}`);
+  if (JSON.stringify(result.hardStops) !== JSON.stringify(wantStops)) {
+    problems.push(`hardStops: expected ${JSON.stringify(wantStops)}, got ${JSON.stringify(result.hardStops)}`);
   }
   return problems;
 }

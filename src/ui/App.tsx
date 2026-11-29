@@ -186,16 +186,9 @@ export function App() {
             <Result
               protocol={screen.protocol}
               result={screen.result}
-              onNewCalculation={() =>
-                setScreen({
-                  type: "calc",
-                  protocol: screen.protocol,
-                  gateResponses: screen.result.gateResults.reduce(
-                    (acc, g) => ({ ...acc, [g.gateId]: g.response }),
-                    {} as Record<string, boolean | string | number>
-                  ),
-                })
-              }
+              // A new calculation is a new recipient: gates and attestations
+              // are asked again, never carried over from the last one.
+              onNewCalculation={() => setScreen({ type: "gates", protocol: screen.protocol })}
               onStartOver={() => setScreen({ type: "pick" })}
             />
           )}

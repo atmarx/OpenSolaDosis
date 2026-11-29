@@ -70,6 +70,11 @@ export function IntakeResult({ form, result, onEdit, onStartOver }: Props) {
         </button>
       </div>
 
+      <p class={`${shared.helpText} no-print`}>
+        Nothing here is stored or sent anywhere.  Copy, print and export carry what you entered, though:
+        once it's on the clipboard, in Downloads or in a PDF, it's outside this tab and yours to protect.
+      </p>
+
       <div class={shared.divider} />
       <div style={{ display: "flex", gap: "var(--space-sm)" }}>
         <button class={shared.btnSecondary} onClick={onEdit} style={{ flex: 1 }}>

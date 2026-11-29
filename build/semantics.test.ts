@@ -54,7 +54,50 @@ describe("validateSemantics (#7)", () => {
   });
 });
 
+describe("validateSemantics, round 2", () => {
+  it("catches an enum literal typo", () => {
+    const p = base();
+    p.fields.push({ id: "sweet", label: "Sweet", type: "enum", options: [{ value: "low", label: "Low" }, { value: "high", label: "High" }], required: true });
+    p.steps.push({ id: "syrup", label: "Syrup", type: "conditional", condition: 'sweet == "High"', then: { value: 10 }, else: { value: 0 }, output: true, explain: "" });
+    expect(check(p)).toThrow(/"High" is not an option of enum field 'sweet'/);
+  });
+
+  it("catches a boolean-valued expression step", () => {
+    const p = base();
+    p.steps.push({ id: "big", label: "Big", type: "expression", expression: "dose > 100", output: true, explain: "" });
+    expect(check(p)).toThrow(/can't produce a number/);
+  });
+
+  it("catches a summaryTemplate typo", () => {
+    const p = base();
+    p.summaryTemplate = ["Dose: {{dsoe}}"];
+    expect(check(p)).toThrow(/summaryTemplate references unknown 'dsoe'/);
+  });
+
+  it("catches a numberCompare gate on an enum field", () => {
+    const p = base();
+    p.fields.push({ id: "sweet", label: "Sweet", type: "enum", options: [{ value: "low", label: "Low" }], required: true });
+    p.gates.push({ id: "g", label: "g", type: "numberCompare", fieldRef: "sweet", operator: ">=", value: 1, unit: "kg", blocker: true, failMessage: "" });
+    expect(check(p)).toThrow(/compares non-numeric field 'sweet'/);
+  });
+});
+
 describe("ProtocolSchema strictness (#8, Criterion 4)", () => {
+  it("rejects ids that could escape into paths or generated code", () => {
+    for (const [k, v] of [["protocolId", "x';console.log(1);'"], ["version", "1.0"], ["protocolId", "../evil"]]) {
+      const p = { ...base(), [k]: v };
+      expect(ProtocolSchema.safeParse(p).success, `${k}=${v}`).toBe(false);
+    }
+  });
+
+  it("rejects decimals that aren't a whole number of places", () => {
+    for (const decimals of [1.5, -1]) {
+      const p = base() as unknown as { steps: Record<string, unknown>[] };
+      p.steps[0] = { ...p.steps[0], round: { mode: "halfUp", decimals } };
+      expect(ProtocolSchema.safeParse(p).success, String(decimals)).toBe(false);
+    }
+  });
+
   it("rejects a misspelled key instead of stripping it", () => {
     const p = base() as unknown as Record<string, unknown>;
     const steps = p.steps as Record<string, unknown>[];

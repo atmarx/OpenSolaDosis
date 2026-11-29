@@ -272,3 +272,20 @@ describe("numeric entry parsing", () => {
   it("a comma decimal is refused, not read as 1", () => expect(go("0,1").error).toMatch(/not a valid number/));
   it("blank is treated as missing", () => expect(go("  ").error).toMatch(/Missing required field/));
 });
+
+// ─── Round 2 ──────────────────────────────────────────────────
+
+describe("round 2: rounding sign and text fields", () => {
+  it("never returns negative zero", () => {
+    expect(Object.is(applyRounding(new Decimal("-0.04"), { mode: "halfUp", decimals: 1 }).toNumber(), -0)).toBe(false);
+  });
+  it("string fields refuse bidi overrides", () => {
+    const p = proto({ fields: [{ id: "note", label: "Note", type: "string", required: true }, weightField], steps: [doseStep] });
+    const res = run({ protocol: p, protocolHash: H, gates: {}, fields: { note: { value: "pen\u202Eicillin" }, weight: { value: 70, unit: "kg" } } });
+    expect(res.error).toMatch(/invisible formatting/);
+  });
+  it("records the engine version", () => {
+    const res = run({ protocol: proto({ fields: [weightField], steps: [doseStep] }), protocolHash: H, gates: {}, fields: { weight: { value: 70, unit: "kg" } } });
+    expect(res.engineVersion).toMatch(/^\d+\.\d+\.\d+$/);
+  });
+});

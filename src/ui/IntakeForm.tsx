@@ -1,3 +1,4 @@
+import { fieldInputError } from "../engine/runner";
 import { useState } from "preact/hooks";
 import type { ValidatedIntakeForm, IntakeFormResult } from "../engine/types";
 import { renderField } from "./FieldRenderer";
@@ -57,11 +58,21 @@ export function IntakeForm({ form, onResult, onBack, initialValues }: Props) {
     return state.value.trim() !== "";
   });
 
+  const [error, setError] = useState<string | null>(null);
+
   const handleSubmit = () => {
+    setError(null);
     const responses: Record<string, { value: string; unit?: string }> = {};
     for (const field of allFields) {
       const state = fields[field.id];
       if (state && state.value.trim()) {
+        // Same rules as a protocol field: type, range, length, units.
+        const input = field.type === "boolean" ? { value: state.value === "true" } : { value: state.value, unit: state.unit };
+        const problem = fieldInputError(field, input);
+        if (problem) {
+          setError(problem);
+          return;
+        }
         responses[field.id] = {
           value: state.value,
           unit: state.unit,
@@ -114,6 +125,12 @@ export function IntakeForm({ form, onResult, onBack, initialValues }: Props) {
           ))}
         </div>
       ))}
+
+      {error && (
+        <div class={shared.dangerBanner} role="alert">
+          <span class={shared.dangerText}>{error}</span>
+        </div>
+      )}
 
       <div class={shared.divider} />
 

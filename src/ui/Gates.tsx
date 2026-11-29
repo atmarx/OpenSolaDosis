@@ -98,23 +98,24 @@ export function Gates({ protocol, onPass, onBack }: Props) {
           <div class={shared.gateLabel}>{gate.label}</div>
 
           {gate.type === "boolean" && (
-            <label class={shared.checkbox}>
-              <input
-                type="checkbox"
-                class={shared.checkboxInput}
-                checked={state[gate.id] === gate.expected}
-                onChange={(e) => {
-                  setState((s) => ({
-                    ...s,
-                    [gate.id]: (e.target as HTMLInputElement).checked
-                      ? gate.expected
-                      : !gate.expected,
-                  }));
-                }}
-                aria-label={gate.label}
-              />
-              Confirmed
-            </label>
+            // An explicit Yes / No answering the label literally.  The gate
+            // passes when the answer equals gate.expected, so a gate like
+            // "took an MAOI in the last 14 days" (expected: false) passes
+            // only on No.  A single checkbox can't say No on purpose.
+            <div style={{ display: "flex", gap: "var(--space-md)" }} role="radiogroup" aria-label={gate.label}>
+              {[true, false].map((answer) => (
+                <label key={String(answer)} class={shared.checkbox}>
+                  <input
+                    type="radio"
+                    name={`gate-${gate.id}`}
+                    class={shared.checkboxInput}
+                    checked={state[gate.id] === answer}
+                    onChange={() => setState((s) => ({ ...s, [gate.id]: answer }))}
+                  />
+                  {answer ? "Yes" : "No"}
+                </label>
+              ))}
+            </div>
           )}
 
           {gate.type === "attestation" && (
