@@ -1,5 +1,6 @@
 import { render } from "preact";
 import { App } from "./ui/App";
+import "./fonts.css";
 import "./global.css";
 
 // Apply initial theme before first paint
