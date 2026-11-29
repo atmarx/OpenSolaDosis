@@ -7,18 +7,26 @@
  * 1. Discovers all *.protocol.json files under protocols/
  * 2. Discovers all *.intake.json files under forms/
  * 3. Validates each against the Zod schema
- * 4. Runs build-time semantic checks (name collisions, forward references, etc.)
- * 5. Computes deterministic SHA-256 content hash
- * 6. Emits src/protocols.ts and src/forms.ts with typed imports and hashes
+ * 4. Runs build-time semantic checks (name collisions, undefined and forward
+ *    references, unit compatibility, gate/field agreement)
+ * 5. Runs every test vector under the protocol's tests/ through the engine;
+ *    a protocol with no vectors, or any failing vector, fails the build
+ * 6. Computes deterministic SHA-256 content hash
+ * 7. Emits src/protocols.ts and src/forms.ts with typed imports and hashes
+ *
+ * All JSON goes through parseStrictJson first: duplicate keys and numbers
+ * too precise for a double are build errors, not silent rewrites.
  */
 import { readFileSync, writeFileSync, readdirSync, statSync, existsSync } from "fs";
 import { join, relative, basename, dirname } from "path";
 import { createHash } from "crypto";
-import { ProtocolSchema } from "../src/engine/schema";
+import { ProtocolSchema, TestVectorSchema } from "../src/engine/schema";
+import { parseStrictJson } from "../src/engine/strict-json";
+import { validateSemantics, checkDuplicates } from "./semantics";
+import { checkVector } from "../src/engine/vectors";
+import { canonicalJson } from "../src/engine/hash";
 import { IntakeFormSchema } from "../src/engine/intake-schema";
-import { parse as parseExpression } from "../src/engine/parser";
-import { canConvert } from "../src/engine/units";
-import type { Protocol, IntakeForm, Step, StepBranch } from "../src/engine/types";
+import type { Protocol, IntakeForm, TestVector } from "../src/engine/types";
 
 const ROOT = join(import.meta.dirname, "..");
 const PROTOCOLS_DIR = join(ROOT, "protocols");
@@ -33,6 +41,7 @@ interface ProtocolFile {
   relativePath: string;
   data: Protocol;
   hash: string;
+  vectorCount: number;
 }
 
 function discoverProtocols(): ProtocolFile[] {
@@ -55,7 +64,7 @@ function discoverProtocols(): ProtocolFile[] {
 
 function processProtocolFile(filePath: string): ProtocolFile {
   const raw = readFileSync(filePath, "utf-8");
-  const json = JSON.parse(raw);
+  const json = parseStrictJson(raw, filePath);
 
   // 1. Zod schema validation
   const parsed = ProtocolSchema.safeParse(json);
@@ -73,7 +82,10 @@ function processProtocolFile(filePath: string): ProtocolFile {
   // 2. Semantic validation
   validateSemantics(protocol, filePath);
 
-  // 3. Content hash
+  // 3. Test vectors
+  const vectorCount = runVectors(protocol, filePath);
+
+  // 4. Content hash
   const hash = computeHash(json);
 
   return {
@@ -81,237 +93,51 @@ function processProtocolFile(filePath: string): ProtocolFile {
     relativePath: relative(ROOT, filePath),
     data: protocol,
     hash,
+    vectorCount,
   };
 }
 
-// ─── Semantic Validation ──────────────────────────────────────
+// ─── Test Vectors ─────────────────────────────────────────────
 
-function validateSemantics(protocol: Protocol, filePath: string) {
+function runVectors(protocol: Protocol, protocolPath: string): number {
+  const ref = `${protocol.protocolId}@${protocol.version}`;
+  const testsDir = join(dirname(protocolPath), "tests");
+  const files = existsSync(testsDir)
+    ? readdirSync(testsDir).filter((f) => f.endsWith(".test.json")).sort()
+    : [];
+
   const errors: string[] = [];
-
-  // Collect all identifiers
-  const constantIds = new Set(Object.keys(protocol.constants));
-  const fieldIds = new Set(protocol.fields.map((f) => f.id));
-  const stepIds = new Set(protocol.steps.map((s) => s.id));
-  const gateIds = new Set(protocol.gates.map((g) => g.id));
-  const constraintIds = new Set(protocol.constraints.map((c) => c.id));
-
-  // Check 1: No name collisions between constants, fields, and steps
-  const allScopeNames = new Map<string, string>();
-  for (const id of constantIds) {
-    allScopeNames.set(id, "constant");
-  }
-  for (const id of fieldIds) {
-    if (allScopeNames.has(id)) {
-      errors.push(
-        `Name collision: '${id}' is both a ${allScopeNames.get(id)} and a field`
-      );
-    }
-    allScopeNames.set(id, "field");
-  }
-  for (const id of stepIds) {
-    if (allScopeNames.has(id)) {
-      errors.push(
-        `Name collision: '${id}' is both a ${allScopeNames.get(id)} and a step`
-      );
-    }
-    allScopeNames.set(id, "step");
-  }
-
-  // Check 2: Duplicate IDs within each category
-  checkDuplicates(protocol.fields.map((f) => f.id), "field", errors);
-  checkDuplicates(protocol.steps.map((s) => s.id), "step", errors);
-  checkDuplicates(protocol.gates.map((g) => g.id), "gate", errors);
-  checkDuplicates(
-    protocol.constraints.map((c) => c.id),
-    "constraint",
-    errors
-  );
-
-  // Check 3: At least one output step
-  if (!protocol.steps.some((s) => s.output)) {
-    errors.push("At least one step must have output: true");
-  }
-
-  // Check 4: No forward references in steps
-  const availableScope = new Set([...constantIds, ...fieldIds]);
-  for (const step of protocol.steps) {
-    validateStepReferences(step, availableScope, errors);
-    availableScope.add(step.id);
-  }
-
-  // Check 5: All expressions parse + lookup validation
-  for (const step of protocol.steps) {
+  let count = 0;
+  for (const file of files) {
+    const full = join(testsDir, file);
+    let vector: TestVector;
     try {
-      if (step.type === "expression") {
-        parseExpression(step.expression);
-      } else if (step.type === "conditional") {
-        parseExpression(step.condition);
-        validateBranchParseable(step.then, `step '${step.id}' then`, errors);
-        validateBranchParseable(step.else, `step '${step.id}' else`, errors);
-      } else if (step.type === "lookup") {
-        // ref must be a known scope variable
-        if (!availableScope.has(step.ref)) {
-          errors.push(
-            `Lookup step '${step.id}' references unknown variable '${step.ref}'`
-          );
-        }
-        // If ref is an enum field, validate table coverage
-        const refField = protocol.fields.find((f) => f.id === step.ref);
-        if (refField && refField.type === "enum") {
-          const enumValues = new Set(refField.options.map((o) => o.value));
-          const tableKeys = new Set(Object.keys(step.table));
-          for (const val of enumValues) {
-            if (!tableKeys.has(val)) {
-              errors.push(
-                `Lookup step '${step.id}': enum option '${val}' from field '${step.ref}' has no table entry`
-              );
-            }
-          }
-          for (const key of tableKeys) {
-            if (!enumValues.has(key)) {
-              errors.push(
-                `Lookup step '${step.id}': table key '${key}' does not match any enum option in field '${step.ref}'`
-              );
-            }
-          }
-        }
+      const parsed = TestVectorSchema.safeParse(parseStrictJson(readFileSync(full, "utf-8"), full));
+      if (!parsed.success) {
+        errors.push(`${file}: ${parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`);
+        continue;
       }
+      vector = parsed.data as TestVector;
     } catch (e) {
-      errors.push(
-        `Parse error in step '${step.id}': ${e instanceof Error ? e.message : String(e)}`
-      );
+      errors.push(`${file}: ${e instanceof Error ? e.message : String(e)}`);
+      continue;
     }
+    if (vector.protocolRef !== ref) continue; // another version in the same directory
+    count++;
+    for (const problem of checkVector(protocol, vector)) errors.push(`${file}: ${problem}`);
   }
 
-  // Check 6: numberCompare gates reference valid fields
-  for (const gate of protocol.gates) {
-    if (gate.type === "numberCompare" && !fieldIds.has(gate.fieldRef)) {
-      errors.push(
-        `Gate '${gate.id}' references unknown field '${gate.fieldRef}'`
-      );
-    }
-  }
-
-  // Check 7: Constraint refs exist in scope
-  for (const constraint of protocol.constraints) {
-    if (constraint.type === "range") {
-      if (!allScopeNames.has(constraint.ref)) {
-        errors.push(
-          `Constraint '${constraint.id}' references unknown value '${constraint.ref}'`
-        );
-      }
-      validateThresholdRef(constraint.min, allScopeNames, constraint.id, errors);
-      validateThresholdRef(constraint.max, allScopeNames, constraint.id, errors);
-    } else {
-      if (!allScopeNames.has(constraint.left)) {
-        errors.push(
-          `Constraint '${constraint.id}' references unknown left value '${constraint.left}'`
-        );
-      }
-      validateThresholdRef(
-        constraint.right,
-        allScopeNames,
-        constraint.id,
-        errors
-      );
-    }
-  }
-
-  // Check 8: Unit conversions are available
-  for (const field of protocol.fields) {
-    if (field.type === "number" && field.allowedUnits) {
-      const canonical = field.allowedUnits[0];
-      for (const unit of field.allowedUnits.slice(1)) {
-        if (!canConvert(unit, canonical)) {
-          errors.push(
-            `Field '${field.id}': no conversion from '${unit}' to '${canonical}'`
-          );
-        }
-      }
-    }
-  }
-
+  if (count === 0) errors.push(`no test vectors for ${ref} in ${relative(ROOT, testsDir)}/`);
   if (errors.length > 0) {
-    throw new Error(
-      `Semantic validation failed for ${filePath}:\n${errors.map((e) => `  - ${e}`).join("\n")}`
-    );
+    throw new Error(`Test vectors failed for ${protocolPath}:\n${errors.map((e) => `  - ${e}`).join("\n")}`);
   }
-}
-
-function checkDuplicates(ids: string[], category: string, errors: string[]) {
-  const seen = new Set<string>();
-  for (const id of ids) {
-    if (seen.has(id)) {
-      errors.push(`Duplicate ${category} ID: '${id}'`);
-    }
-    seen.add(id);
-  }
-}
-
-function validateStepReferences(
-  step: Step,
-  available: Set<string>,
-  errors: string[]
-) {
-  // We don't do full variable extraction from expressions here —
-  // that would require walking the AST. Instead, we validate that
-  // identifiers referenced in the expression exist. For now, this
-  // is handled at runtime. The parse check ensures syntax is valid.
-}
-
-function validateBranchParseable(
-  branch: StepBranch,
-  label: string,
-  errors: string[]
-) {
-  if ("expression" in branch) {
-    try {
-      parseExpression(branch.expression);
-    } catch (e) {
-      errors.push(
-        `Parse error in ${label}: ${e instanceof Error ? e.message : String(e)}`
-      );
-    }
-  }
-}
-
-function validateThresholdRef(
-  threshold: number | string | undefined,
-  scopeNames: Map<string, string>,
-  constraintId: string,
-  errors: string[]
-) {
-  if (typeof threshold === "string" && !scopeNames.has(threshold)) {
-    errors.push(
-      `Constraint '${constraintId}' references unknown threshold '${threshold}'`
-    );
-  }
+  return count;
 }
 
 // ─── Content Hash ─────────────────────────────────────────────
 
 function computeHash(data: unknown): string {
-  // Deterministic serialization: sorted keys, no whitespace
-  const canonical = JSON.stringify(data, Object.keys(data as object).sort());
-  // Actually, we need deep-sorted keys. Use a recursive approach.
-  const deepSorted = JSON.stringify(deepSortKeys(data));
-  const hash = createHash("sha256").update(deepSorted).digest("hex");
-  return `sha256:${hash}`;
-}
-
-function deepSortKeys(obj: unknown): unknown {
-  if (Array.isArray(obj)) {
-    return obj.map(deepSortKeys);
-  }
-  if (obj !== null && typeof obj === "object") {
-    const sorted: Record<string, unknown> = {};
-    for (const key of Object.keys(obj).sort()) {
-      sorted[key] = deepSortKeys((obj as Record<string, unknown>)[key]);
-    }
-    return sorted;
-  }
-  return obj;
+  return `sha256:${createHash("sha256").update(canonicalJson(data)).digest("hex")}`;
 }
 
 // ─── Code Generation ──────────────────────────────────────────
@@ -377,7 +203,7 @@ function discoverForms(): FormFile[] {
 
 function processFormFile(filePath: string): FormFile {
   const raw = readFileSync(filePath, "utf-8");
-  const json = JSON.parse(raw);
+  const json = parseStrictJson(raw, filePath);
 
   const parsed = IntakeFormSchema.safeParse(json);
   if (!parsed.success) {
@@ -485,7 +311,7 @@ function main() {
 
   for (const proto of protocols) {
     console.log(
-      `  ✓ ${proto.data.protocolId}@${proto.data.version} (${proto.hash.slice(0, 23)}...)`
+      `  ✓ ${proto.data.protocolId}@${proto.data.version}  ${proto.vectorCount} vector(s)  ${proto.hash}`
     );
   }
 
@@ -503,7 +329,7 @@ function main() {
   } else {
     for (const form of forms) {
       console.log(
-        `  ✓ ${form.data.formId}@${form.data.version} (${form.hash.slice(0, 23)}...)`
+        `  ✓ ${form.data.formId}@${form.data.version}  ${form.hash}`
       );
     }
   }

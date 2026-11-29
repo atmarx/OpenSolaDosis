@@ -2,7 +2,7 @@ import { z } from "zod";
 
 // ─── Constants ────────────────────────────────────────────────
 
-const ConstantSchema = z.object({
+const ConstantSchema = z.strictObject({
   value: z.union([z.number(), z.string(), z.boolean()]),
   unit: z.string().optional(),
   label: z.string().optional(),
@@ -10,7 +10,7 @@ const ConstantSchema = z.object({
 
 // ─── Fields ───────────────────────────────────────────────────
 
-const NumberFieldSchema = z.object({
+const NumberFieldSchema = z.strictObject({
   id: z.string(),
   label: z.string(),
   type: z.literal("number"),
@@ -23,7 +23,7 @@ const NumberFieldSchema = z.object({
   helpText: z.string().optional(),
 });
 
-const IntegerFieldSchema = z.object({
+const IntegerFieldSchema = z.strictObject({
   id: z.string(),
   label: z.string(),
   type: z.literal("integer"),
@@ -34,7 +34,7 @@ const IntegerFieldSchema = z.object({
   helpText: z.string().optional(),
 });
 
-const BooleanFieldSchema = z.object({
+const BooleanFieldSchema = z.strictObject({
   id: z.string(),
   label: z.string(),
   type: z.literal("boolean"),
@@ -42,16 +42,16 @@ const BooleanFieldSchema = z.object({
   helpText: z.string().optional(),
 });
 
-const EnumFieldSchema = z.object({
+const EnumFieldSchema = z.strictObject({
   id: z.string(),
   label: z.string(),
   type: z.literal("enum"),
-  options: z.array(z.object({ value: z.string(), label: z.string() })),
+  options: z.array(z.strictObject({ value: z.string(), label: z.string() })),
   required: z.boolean(),
   helpText: z.string().optional(),
 });
 
-const StringFieldSchema = z.object({
+const StringFieldSchema = z.strictObject({
   id: z.string(),
   label: z.string(),
   type: z.literal("string"),
@@ -70,7 +70,7 @@ export const FieldSchema = z.discriminatedUnion("type", [
 
 // ─── Gates ────────────────────────────────────────────────────
 
-const BooleanGateSchema = z.object({
+const BooleanGateSchema = z.strictObject({
   id: z.string(),
   label: z.string(),
   type: z.literal("boolean"),
@@ -79,7 +79,7 @@ const BooleanGateSchema = z.object({
   failMessage: z.string(),
 });
 
-const AttestationGateSchema = z.object({
+const AttestationGateSchema = z.strictObject({
   id: z.string(),
   label: z.string(),
   type: z.literal("attestation"),
@@ -88,7 +88,7 @@ const AttestationGateSchema = z.object({
   failMessage: z.string(),
 });
 
-const NumberCompareGateSchema = z.object({
+const NumberCompareGateSchema = z.strictObject({
   id: z.string(),
   label: z.string(),
   type: z.literal("numberCompare"),
@@ -108,18 +108,22 @@ const GateSchema = z.discriminatedUnion("type", [
 
 // ─── Steps ────────────────────────────────────────────────────
 
-const RoundingSpecSchema = z.object({
-  mode: z.enum(["halfUp", "halfEven", "floor", "ceil", "truncate"]),
-  decimals: z.number().optional(),
-  increment: z.number().optional(),
-});
+const RoundingSpecSchema = z
+  .strictObject({
+    mode: z.enum(["halfUp", "halfEven", "floor", "ceil", "truncate"]),
+    decimals: z.number().int().min(0).max(20).optional(),
+    increment: z.number().positive().optional(),
+  })
+  .refine((r) => (r.decimals === undefined) !== (r.increment === undefined), {
+    message: "rounding needs exactly one of 'decimals' or 'increment'",
+  });
 
 const StepBranchSchema = z.union([
-  z.object({ value: z.union([z.number(), z.string(), z.boolean()]) }),
-  z.object({ expression: z.string() }),
+  z.strictObject({ value: z.union([z.number(), z.string(), z.boolean()]) }),
+  z.strictObject({ expression: z.string() }),
 ]);
 
-const ExpressionStepSchema = z.object({
+const ExpressionStepSchema = z.strictObject({
   id: z.string(),
   label: z.string(),
   type: z.literal("expression"),
@@ -130,7 +134,7 @@ const ExpressionStepSchema = z.object({
   explain: z.string(),
 });
 
-const ConditionalStepSchema = z.object({
+const ConditionalStepSchema = z.strictObject({
   id: z.string(),
   label: z.string(),
   type: z.literal("conditional"),
@@ -143,7 +147,7 @@ const ConditionalStepSchema = z.object({
   explain: z.string(),
 });
 
-const LookupStepSchema = z.object({
+const LookupStepSchema = z.strictObject({
   id: z.string(),
   label: z.string(),
   type: z.literal("lookup"),
@@ -164,7 +168,7 @@ const StepSchema = z.discriminatedUnion("type", [
 
 const ConstraintThresholdSchema = z.union([z.number(), z.string()]);
 
-const RangeConstraintSchema = z.object({
+const RangeConstraintSchema = z.strictObject({
   id: z.string(),
   type: z.literal("range"),
   ref: z.string(),
@@ -174,7 +178,7 @@ const RangeConstraintSchema = z.object({
   message: z.string(),
 });
 
-const CompareConstraintSchema = z.object({
+const CompareConstraintSchema = z.strictObject({
   id: z.string(),
   type: z.literal("compare"),
   left: z.string(),
@@ -191,14 +195,15 @@ const ConstraintSchema = z.discriminatedUnion("type", [
 
 // ─── Metadata ─────────────────────────────────────────────────
 
-const ProtocolMetadataSchema = z.object({
+const ProtocolMetadataSchema = z.strictObject({
   displayName: z.string(),
   route: z.string(),
   substanceLabel: z.string(),
   description: z.string(),
   jurisdictionTags: z.array(z.string()),
-  references: z.array(z.string()).optional(),
+  references: z.array(z.string().min(1)).optional(),
   evidenceBasis: z.string().optional(),
+  demonstration: z.boolean().optional(),
   scheduleClass: z
     .enum(["I", "II", "III", "IV", "V", "none"])
     .optional(),
@@ -214,33 +219,54 @@ const ProtocolMetadataSchema = z.object({
 
 // ─── Protocol ─────────────────────────────────────────────────
 
-export const ProtocolSchema = z.object({
-  protocolId: z.string(),
-  version: z.string(),
-  metadata: ProtocolMetadataSchema,
-  fields: z.array(FieldSchema),
-  constants: z.record(z.string(), ConstantSchema),
-  gates: z.array(GateSchema),
-  steps: z.array(StepSchema),
-  constraints: z.array(ConstraintSchema),
-  summaryTemplate: z.array(z.string()).optional(),
-});
+export const ProtocolSchema = z
+  .strictObject({
+    protocolId: z.string(),
+    version: z.string(),
+    metadata: ProtocolMetadataSchema,
+    fields: z.array(FieldSchema),
+    constants: z.record(z.string(), ConstantSchema),
+    gates: z.array(GateSchema),
+    steps: z.array(StepSchema),
+    constraints: z.array(ConstraintSchema),
+    summaryTemplate: z.array(z.string()).optional(),
+  })
+  .superRefine((p, ctx) => {
+    // FDA's Non-Device CDS Criterion 4 turns on the HCP being able to review
+    // the basis for a recommendation.  A real protocol has to say where its
+    // numbers come from; only a declared demonstration may skip that.
+    if (p.metadata.demonstration) return;
+    if (!p.metadata.references || p.metadata.references.length === 0) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["metadata", "references"],
+        message: "non-demonstration protocols must cite at least one reference for their numbers",
+      });
+    }
+    if (!p.metadata.evidenceBasis?.trim()) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["metadata", "evidenceBasis"],
+        message: "non-demonstration protocols must state their evidence basis",
+      });
+    }
+  });
 
 // ─── Test Vector ──────────────────────────────────────────────
 
-export const TestVectorSchema = z.object({
+export const TestVectorSchema = z.strictObject({
   id: z.string(),
   protocolRef: z.string(),
   description: z.string(),
   gates: z.record(z.string(), z.union([z.boolean(), z.string(), z.number()])),
   inputs: z.record(
     z.string(),
-    z.object({
+    z.strictObject({
       value: z.union([z.number(), z.string(), z.boolean()]),
       unit: z.string().optional(),
     })
   ),
-  expect: z.object({
+  expect: z.strictObject({
     outputs: z
       .record(z.string(), z.union([z.number(), z.string(), z.boolean()]))
       .optional(),

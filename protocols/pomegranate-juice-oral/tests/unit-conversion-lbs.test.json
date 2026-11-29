@@ -1,6 +1,6 @@
 {
   "id": "unit-conversion-lbs",
-  "protocolRef": "pomegranate-juice-oral@1.0.0",
+  "protocolRef": "pomegranate-juice-oral@1.0.1",
   "description": "176 lb (79.83225712 kg), age 45, 2 servings, medium sweetness. Base: 279.41289992, no syrup, total: 279.41289992, per serving: 139.70644996, not senior → 139.70644996. Increment round to 0.5: 139.5.",
   "gates": {
     "noDragonPossession": true,

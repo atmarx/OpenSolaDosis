@@ -1,6 +1,6 @@
 {
   "id": "no-breakfast-room-temp",
-  "protocolRef": "grape-juice-oral@1.0.0",
+  "protocolRef": "grape-juice-oral@1.0.1",
   "description": "Proves the conditional branch: no breakfast → room_temp serving temperature.",
   "gates": {
     "noDragonPossession": true,

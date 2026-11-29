@@ -1,6 +1,6 @@
 {
   "protocolId": "grape-juice-oral",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "metadata": {
     "displayName": "Grape Juice (Oral)",
     "route": "oral",
@@ -8,7 +8,8 @@
     "description": "Demo protocol for grape juice dosing. Calculates total volume based on recipient weight, determines serving temperature based on breakfast status. Exercises gates, branching, unit conversion, and hard stop constraints.",
     "jurisdictionTags": ["DEMO"],
     "references": ["The Grape Juice Dosing Handbook, 3rd Edition (fictional)"],
-    "evidenceBasis": "This is a demonstration protocol. Not based on clinical evidence."
+    "evidenceBasis": "This is a demonstration protocol. Not based on clinical evidence.",
+    "demonstration": true
   },
   "fields": [
     {

@@ -1,0 +1,23 @@
+{
+  "id": "glimmer-ceiling-hardstop",
+  "protocolRef": "moonberry-cordial-oral@1.0.0",
+  "description": "120 kg, Tier 14 Blue Moon (0.45×), dusk-pulp 4.0, glimmer 1.5. Dose: 0.45 × 120 = 54 mg → 54.00, exceeds 40 mg ceiling → hard stop. Cordial: 54 / 3.84 = 14.0625 mL; / 0.05 = 281.25 → 281 × 0.05 = 14.05 mL, under the 15 mL thimble, so no warning.",
+  "gates": {
+    "notMoonstruck": true,
+    "matchesOrder": "MOONBERRY CORDIAL"
+  },
+  "inputs": {
+    "recipientWeight": { "value": 120, "unit": "kg" },
+    "duskPulpPotency": { "value": 4.0, "unit": "mg/mL" },
+    "glimmerPotency": { "value": 1.5, "unit": "mg/mL" },
+    "whimsyTier": { "value": "tier_14" }
+  },
+  "expect": {
+    "outputs": {
+      "glimmerDoseMg": 54,
+      "cordialMl": 14.05
+    },
+    "warnings": [],
+    "hardStops": ["glimmerCeiling"]
+  }
+}

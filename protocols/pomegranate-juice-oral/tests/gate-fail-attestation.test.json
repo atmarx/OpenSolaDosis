@@ -1,14 +1,21 @@
 {
   "id": "gate-fail-attestation",
-  "protocolRef": "pomegranate-juice-oral@1.0.0",
-  "description": "Attestation given 'GRAPE' instead of 'POMEGRANATE'. Proves wrong attestation text blocks the calculator.",
+  "protocolRef": "pomegranate-juice-oral@1.0.1",
+  "description": "Attestation given 'GRAPE' instead of 'POMEGRANATE'. Proves wrong attestation text blocks the calculator. The age gate is re-checked against the entered age field, so the vector supplies it.",
   "gates": {
     "noDragonPossession": true,
     "ageCheck": 30,
     "matchesOrder": "GRAPE"
   },
-  "inputs": {},
+  "inputs": {
+    "age": {
+      "value": 30,
+      "unit": "years"
+    }
+  },
   "expect": {
-    "gateFailures": ["matchesOrder"]
+    "gateFailures": [
+      "matchesOrder"
+    ]
   }
 }

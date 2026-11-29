@@ -1,6 +1,6 @@
 {
   "id": "senior-with-syrup",
-  "protocolRef": "pomegranate-juice-oral@1.0.0",
+  "protocolRef": "pomegranate-juice-oral@1.0.1",
   "description": "80 kg, age 72, 2 servings, high sweetness. Base: 280, syrup: 40, total: 320, per serving: 160, SENIOR → 160 × 0.8 = 128. Rounded to 0.5: 128.0. Under all thresholds.",
   "gates": {
     "noDragonPossession": true,

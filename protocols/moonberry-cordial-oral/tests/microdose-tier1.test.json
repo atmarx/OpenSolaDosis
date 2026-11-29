@@ -1,0 +1,26 @@
+{
+  "id": "microdose-tier1",
+  "protocolRef": "moonberry-cordial-oral@1.0.0",
+  "description": "Dewdrop microdose: 70 kg, Tier 1 (0.005×), dusk-pulp 4.0, glimmer 1.5. Dose: 0.005 × 70 = 0.35 mg → 0.35. Cordial: 0.35 / 3.84 = 0.0911458333… mL; / 0.05 = 1.8229166… → 2 × 0.05 = 0.10 mL. Very small dose and volume values survive rounding.",
+  "gates": {
+    "notMoonstruck": true,
+    "matchesOrder": "MOONBERRY CORDIAL"
+  },
+  "inputs": {
+    "recipientWeight": { "value": 70, "unit": "kg" },
+    "duskPulpPotency": { "value": 4.0, "unit": "mg/mL" },
+    "glimmerPotency": { "value": 1.5, "unit": "mg/mL" },
+    "whimsyTier": { "value": "tier_1" }
+  },
+  "expect": {
+    "outputs": {
+      "glimmerDoseMg": 0.35,
+      "cordialMl": 0.1
+    },
+    "intermediates": {
+      "whimsyMultiplier": 0.005
+    },
+    "warnings": [],
+    "hardStops": []
+  }
+}

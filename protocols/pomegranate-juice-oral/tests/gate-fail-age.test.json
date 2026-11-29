@@ -1,14 +1,21 @@
 {
   "id": "gate-fail-age",
-  "protocolRef": "pomegranate-juice-oral@1.0.0",
+  "protocolRef": "pomegranate-juice-oral@1.0.1",
   "description": "Age 2 fails the numberCompare gate (requires >= 3). Proves the numberCompare blocker prevents calculation.",
   "gates": {
     "noDragonPossession": true,
     "ageCheck": 2,
     "matchesOrder": "POMEGRANATE"
   },
-  "inputs": {},
+  "inputs": {
+    "age": {
+      "value": 2,
+      "unit": "years"
+    }
+  },
   "expect": {
-    "gateFailures": ["ageCheck"]
+    "gateFailures": [
+      "ageCheck"
+    ]
   }
 }

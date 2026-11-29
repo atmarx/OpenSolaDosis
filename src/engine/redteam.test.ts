@@ -262,3 +262,13 @@ describe("#13 non-blocker gates and lookups", () => {
     expect(res.error).toMatch(/key 'constructor' not found/);
   });
 });
+
+// ─── Input parsing (Huckvale 2015; Omnipod 5 recalls Z-0591-2024, Z-2016-2025) ──
+
+describe("numeric entry parsing", () => {
+  const p = proto({ fields: [{ ...weightField, min: 0 }], steps: [{ ...doseStep, round: undefined }] });
+  const go = (v: string) => run({ protocol: p, protocolHash: H, gates: {}, fields: { weight: { value: v, unit: "kg" } } });
+  it("a leading decimal point is kept: '.5' is 0.5, not 5", () => expect(go(".5").transcript[0].substituted).toBe("0.5 * 4"));
+  it("a comma decimal is refused, not read as 1", () => expect(go("0,1").error).toMatch(/not a valid number/));
+  it("blank is treated as missing", () => expect(go("  ").error).toMatch(/Missing required field/));
+});

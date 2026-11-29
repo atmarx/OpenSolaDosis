@@ -1,0 +1,18 @@
+{
+  "id": "gate-fail-moonstruck",
+  "protocolRef": "moonberry-cordial-oral@1.0.0",
+  "description": "Recipient is moonstruck (boolean gate answered false). Blocker gate prevents calculation.",
+  "gates": {
+    "notMoonstruck": false,
+    "matchesOrder": "MOONBERRY CORDIAL"
+  },
+  "inputs": {
+    "recipientWeight": { "value": 70, "unit": "kg" },
+    "duskPulpPotency": { "value": 4.0, "unit": "mg/mL" },
+    "glimmerPotency": { "value": 1.5, "unit": "mg/mL" },
+    "whimsyTier": { "value": "tier_8" }
+  },
+  "expect": {
+    "gateFailures": ["notMoonstruck"]
+  }
+}

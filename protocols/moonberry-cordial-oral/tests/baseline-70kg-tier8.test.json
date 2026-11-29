@@ -1,0 +1,27 @@
+{
+  "id": "baseline-70kg-tier8",
+  "protocolRef": "moonberry-cordial-oral@1.0.0",
+  "description": "70 kg, Tier 8 Meadow (0.15×), dusk-pulp 4.0, glimmer 1.5. Effective glimmer: 4.0 × 0.625 + 1.5 = 4.0 mg/mL. Dose: 0.15 × 70 = 10.5 mg → 10.50. Cordial: 10.5 / (4.0 × (1 − 0.04)) = 10.5 / 3.84 = 2.734375 mL; 2.734375 / 0.05 = 54.6875 → 55 × 0.05 = 2.75 mL. Under 40 mg ceiling and 15 mL thimble. Happy path.",
+  "gates": {
+    "notMoonstruck": true,
+    "matchesOrder": "MOONBERRY CORDIAL"
+  },
+  "inputs": {
+    "recipientWeight": { "value": 70, "unit": "kg" },
+    "duskPulpPotency": { "value": 4.0, "unit": "mg/mL" },
+    "glimmerPotency": { "value": 1.5, "unit": "mg/mL" },
+    "whimsyTier": { "value": "tier_8" }
+  },
+  "expect": {
+    "outputs": {
+      "glimmerDoseMg": 10.5,
+      "cordialMl": 2.75
+    },
+    "intermediates": {
+      "effectiveGlimmer": 4.0,
+      "whimsyMultiplier": 0.15
+    },
+    "warnings": [],
+    "hardStops": []
+  }
+}

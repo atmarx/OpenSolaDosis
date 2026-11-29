@@ -2,8 +2,8 @@ import { describe, it, expect } from "vitest";
 import Decimal from "decimal.js";
 import { run } from "./runner";
 import type { Protocol, ScopeValue } from "./types";
-import grapeProtocol from "../../protocols/grape-juice-oral/v1.0.0.protocol.json";
-import pomProtocol from "../../protocols/pomegranate-juice-oral/v1.0.0.protocol.json";
+import grapeProtocol from "../../protocols/grape-juice-oral/v1.0.1.protocol.json";
+import pomProtocol from "../../protocols/pomegranate-juice-oral/v1.0.1.protocol.json";
 
 // Cast to Protocol (Zod validation will come with the schema module)
 const grape = grapeProtocol as unknown as Protocol;

@@ -1,6 +1,6 @@
 {
   "id": "warning-only",
-  "protocolRef": "pomegranate-juice-oral@1.0.0",
+  "protocolRef": "pomegranate-juice-oral@1.0.1",
   "description": "90 kg, age 30, 2 servings, high sweetness. Base: 315, syrup: 45, total: 360, per serving: 180, not senior → 180. Exceeds 150 warning but under 200 hard stop. Proves warning fires without blocking.",
   "gates": {
     "noDragonPossession": true,

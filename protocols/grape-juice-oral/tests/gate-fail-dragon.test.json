@@ -1,6 +1,6 @@
 {
   "id": "gate-fail-dragon",
-  "protocolRef": "grape-juice-oral@1.0.0",
+  "protocolRef": "grape-juice-oral@1.0.1",
   "description": "Dragon possession gate answered 'false' (recipient IS possessed). Proves the boolean blocker gate prevents calculation.",
   "gates": {
     "noDragonPossession": false,

@@ -1,6 +1,6 @@
 {
   "id": "increment-rounding",
-  "protocolRef": "pomegranate-juice-oral@1.0.0",
+  "protocolRef": "pomegranate-juice-oral@1.0.1",
   "description": "73.3 kg, age 30, 3 servings, low sweetness. Base: 256.55, no syrup, total: 256.55, per serving: 85.5166..., not senior → 85.5166... Increment round to 0.5: 85.5.",
   "gates": {
     "noDragonPossession": true,

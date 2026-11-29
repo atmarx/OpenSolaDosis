@@ -1,0 +1,27 @@
+{
+  "id": "unit-conversion-lbs",
+  "protocolRef": "moonberry-cordial-oral@1.0.0",
+  "description": "154 lb, Tier 9 Crescent (0.2×), dusk-pulp 4.0, glimmer 1.5. Weight: 154 × 0.45359237 = 69.85322498 kg. Dose: 0.2 × 69.85322498 = 13.970644996 mg → 13.97. Cordial: 13.970644996 / 3.84 = 3.63818880104166… mL; / 0.05 = 72.7637760… → 73 × 0.05 = 3.65 mL. Verifies lb → kg conversion.",
+  "gates": {
+    "notMoonstruck": true,
+    "matchesOrder": "MOONBERRY CORDIAL"
+  },
+  "inputs": {
+    "recipientWeight": { "value": 154, "unit": "lb" },
+    "duskPulpPotency": { "value": 4.0, "unit": "mg/mL" },
+    "glimmerPotency": { "value": 1.5, "unit": "mg/mL" },
+    "whimsyTier": { "value": "tier_9" }
+  },
+  "expect": {
+    "outputs": {
+      "glimmerDoseMg": 13.97,
+      "cordialMl": 3.65
+    },
+    "intermediates": {
+      "effectiveGlimmer": 4.0,
+      "whimsyMultiplier": 0.2
+    },
+    "warnings": [],
+    "hardStops": []
+  }
+}

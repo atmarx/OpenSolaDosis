@@ -1,0 +1,18 @@
+{
+  "id": "gate-fail-attestation",
+  "protocolRef": "moonberry-cordial-oral@1.0.0",
+  "description": "Attestation typed as MOON BERRY CORDIAL (stray space). Gate failure prevents calculation.",
+  "gates": {
+    "notMoonstruck": true,
+    "matchesOrder": "MOON BERRY CORDIAL"
+  },
+  "inputs": {
+    "recipientWeight": { "value": 70, "unit": "kg" },
+    "duskPulpPotency": { "value": 4.0, "unit": "mg/mL" },
+    "glimmerPotency": { "value": 1.5, "unit": "mg/mL" },
+    "whimsyTier": { "value": "tier_8" }
+  },
+  "expect": {
+    "gateFailures": ["matchesOrder"]
+  }
+}

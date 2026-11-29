@@ -1,6 +1,6 @@
 {
   "id": "baseline-70kg",
-  "protocolRef": "grape-juice-oral@1.0.0",
+  "protocolRef": "grape-juice-oral@1.0.1",
   "description": "Standard 70kg recipient, all gates pass, no constraints hit. Happy path.",
   "gates": {
     "noDragonPossession": true,

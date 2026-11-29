@@ -1,6 +1,6 @@
 {
   "protocolId": "pomegranate-juice-oral",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "metadata": {
     "displayName": "Pomegranate Juice (Oral)",
     "route": "oral",
@@ -8,7 +8,8 @@
     "description": "Demo protocol for pomegranate juice dosing. Calculates total volume based on recipient weight, splits across servings, adjusts for senior recipients, and adds syrup for high sweetness. Exercises numberCompare gates, integer fields, division, constants in conditions, increment rounding, and warning constraints.",
     "jurisdictionTags": ["DEMO"],
     "references": ["International Pomegranate Dispensing Guidelines, 2nd Edition (fictional)"],
-    "evidenceBasis": "This is a demonstration protocol. Not based on clinical evidence."
+    "evidenceBasis": "This is a demonstration protocol. Not based on clinical evidence.",
+    "demonstration": true
   },
   "fields": [
     {

@@ -1,0 +1,27 @@
+{
+  "id": "thimble-warning-only",
+  "protocolRef": "moonberry-cordial-oral@1.0.0",
+  "description": "80 kg, Tier 13 Harvest Moon (0.4×), weak flask: dusk-pulp 1.6, glimmer 1.0. Effective glimmer: 1.6 × 0.625 + 1.0 = 2.0 mg/mL. Dose: 0.4 × 80 = 32 mg → 32.00, under 40 mg ceiling. Cordial: 32 / (2.0 × 0.96) = 32 / 1.92 = 16.666… mL > 15 mL thimble → warning; / 0.05 = 333.33… → 333 × 0.05 = 16.65 mL. Proves the warning fires without a hard stop.",
+  "gates": {
+    "notMoonstruck": true,
+    "matchesOrder": "MOONBERRY CORDIAL"
+  },
+  "inputs": {
+    "recipientWeight": { "value": 80, "unit": "kg" },
+    "duskPulpPotency": { "value": 1.6, "unit": "mg/mL" },
+    "glimmerPotency": { "value": 1.0, "unit": "mg/mL" },
+    "whimsyTier": { "value": "tier_13" }
+  },
+  "expect": {
+    "outputs": {
+      "glimmerDoseMg": 32,
+      "cordialMl": 16.65
+    },
+    "intermediates": {
+      "effectiveGlimmer": 2.0,
+      "whimsyMultiplier": 0.4
+    },
+    "warnings": ["thimbleWarning"],
+    "hardStops": []
+  }
+}

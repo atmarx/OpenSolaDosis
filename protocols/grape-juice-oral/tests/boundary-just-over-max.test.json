@@ -1,6 +1,6 @@
 {
   "id": "boundary-just-over-max",
-  "protocolRef": "grape-juice-oral@1.0.0",
+  "protocolRef": "grape-juice-oral@1.0.1",
   "description": "87.6 kg recipient produces 350.4 mL (rounded to 1 decimal) — just over the 350 mL hard stop. Proves the constraint fires at the boundary.",
   "gates": {
     "noDragonPossession": true,

@@ -1,0 +1,213 @@
+{
+  "protocolId": "moonberry-cordial-oral",
+  "version": "1.0.0",
+  "metadata": {
+    "displayName": "Moonberry Cordial (Oral)",
+    "route": "oral",
+    "substanceLabel": "moonberry_cordial",
+    "description": "Demo protocol for Moonberry Cordial, a fictional beverage brewed from moonberries harvested by owl-light. Combines dusk-pulp (precursor) and glimmer (active) potency through a ripening factor, applies one of 18 whimsy tiers to recipient weight, then works out how much cordial to measure after moonlight evaporation. Exercises unit conversion, two-potency conversion, an 18-tier lookup, nested-parenthesis expressions, decimal and increment rounding, a warning, and a hard stop.",
+    "jurisdictionTags": ["DEMO"],
+    "references": [
+      "The Moonberry Cordial Compendium, 2nd Edition (fictional)",
+      "Moonberry Guild Bylaws, Article 7: On Glimmer Ceilings and Thimble Etiquette (fictional)"
+    ],
+    "evidenceBasis": "This is a demonstration protocol. Not based on clinical evidence.",
+    "demonstration": true
+  },
+  "fields": [
+    {
+      "id": "recipientWeight",
+      "label": "Recipient weight",
+      "type": "number",
+      "unit": "kg",
+      "allowedUnits": ["kg", "lb"],
+      "required": true,
+      "min": 1,
+      "max": 400,
+      "precision": 0.1,
+      "helpText": "Enter the recipient's weight. Pounds will be converted to kilograms. Do not include the weight of any familiar perched on the shoulder."
+    },
+    {
+      "id": "duskPulpPotency",
+      "label": "Dusk-pulp potency",
+      "type": "number",
+      "unit": "mg/mL",
+      "required": true,
+      "min": 0,
+      "max": 100,
+      "precision": 0.01,
+      "helpText": "Unripened dusk-pulp concentration from the flask's moon-certificate (mg per mL). Ripens into glimmer during steeping."
+    },
+    {
+      "id": "glimmerPotency",
+      "label": "Glimmer potency",
+      "type": "number",
+      "unit": "mg/mL",
+      "required": true,
+      "min": 0.01,
+      "max": 100,
+      "precision": 0.01,
+      "helpText": "Ready-to-sparkle glimmer concentration from the flask's moon-certificate (mg per mL)."
+    },
+    {
+      "id": "whimsyTier",
+      "label": "Whimsy tier",
+      "type": "enum",
+      "options": [
+        { "value": "tier_1", "label": "Tier 1 — Dewdrop (0.005×)" },
+        { "value": "tier_2", "label": "Tier 2 — Moth Wing (0.01×)" },
+        { "value": "tier_3", "label": "Tier 3 — Firefly (0.02×)" },
+        { "value": "tier_4", "label": "Tier 4 — Thistle (0.04×)" },
+        { "value": "tier_5", "label": "Tier 5 — Pebble (0.06×)" },
+        { "value": "tier_6", "label": "Tier 6 — Lantern (0.08×)" },
+        { "value": "tier_7", "label": "Tier 7 — Owl Hoot (0.1×)" },
+        { "value": "tier_8", "label": "Tier 8 — Meadow (0.15×)" },
+        { "value": "tier_9", "label": "Tier 9 — Crescent (0.2×)" },
+        { "value": "tier_10", "label": "Tier 10 — Half Moon (0.25×)" },
+        { "value": "tier_11", "label": "Tier 11 — Gibbous (0.3×)" },
+        { "value": "tier_12", "label": "Tier 12 — Full Moon (0.35×)" },
+        { "value": "tier_13", "label": "Tier 13 — Harvest Moon (0.4×)" },
+        { "value": "tier_14", "label": "Tier 14 — Blue Moon (0.45×)" },
+        { "value": "tier_15", "label": "Tier 15 — Moonquake (0.5×)" },
+        { "value": "tier_16", "label": "Tier 16 — Eclipse (0.6×)" },
+        { "value": "tier_17", "label": "Tier 17 — Supermoon (0.7×)" },
+        { "value": "tier_18", "label": "Tier 18 — Lunar Overture (0.8×)" }
+      ],
+      "required": true,
+      "helpText": "Select the whimsy tier from the Cordial Order. The multiplier (mg glimmer per kg) is applied to recipient weight."
+    }
+  ],
+  "constants": {
+    "ripeningFactor": {
+      "value": 0.625,
+      "label": "Dusk-pulp-to-glimmer ripening factor (third-moon tables)"
+    },
+    "moonlightLoss": {
+      "value": 0.04,
+      "label": "Fraction of glimmer lost to moonlight evaporation during steeping"
+    },
+    "maxGlimmerMg": {
+      "value": 40,
+      "unit": "mg",
+      "label": "Guild glimmer ceiling (mg glimmer per cordial)"
+    },
+    "thimbleMl": {
+      "value": 15,
+      "unit": "mL",
+      "label": "One ceremonial thimble"
+    }
+  },
+  "gates": [
+    {
+      "id": "notMoonstruck",
+      "label": "Recipient is NOT currently moonstruck, werewolf-adjacent, or experiencing active dragon possession",
+      "type": "boolean",
+      "expected": true,
+      "blocker": true,
+      "failMessage": "STOP: Protocol criteria not met. Recipient may be moonstruck. Wait for the next new moon and follow your local moonberry safety policy."
+    },
+    {
+      "id": "matchesOrder",
+      "label": "Type MOONBERRY CORDIAL to confirm the flask label matches the Cordial Order",
+      "type": "attestation",
+      "expectedText": "MOONBERRY CORDIAL",
+      "blocker": true,
+      "failMessage": "Attestation required before calculations are shown. Type MOONBERRY CORDIAL exactly to proceed. The owls are watching."
+    }
+  ],
+  "steps": [
+    {
+      "id": "effectiveGlimmer",
+      "label": "Effective glimmer potency",
+      "type": "expression",
+      "expression": "duskPulpPotency * ripeningFactor + glimmerPotency",
+      "unit": "mg/mL",
+      "output": false,
+      "explain": "Effective glimmer = (dusk-pulp potency × ripening factor) + glimmer potency"
+    },
+    {
+      "id": "whimsyMultiplier",
+      "label": "Whimsy multiplier",
+      "type": "lookup",
+      "ref": "whimsyTier",
+      "table": {
+        "tier_1": 0.005,
+        "tier_2": 0.01,
+        "tier_3": 0.02,
+        "tier_4": 0.04,
+        "tier_5": 0.06,
+        "tier_6": 0.08,
+        "tier_7": 0.1,
+        "tier_8": 0.15,
+        "tier_9": 0.2,
+        "tier_10": 0.25,
+        "tier_11": 0.3,
+        "tier_12": 0.35,
+        "tier_13": 0.4,
+        "tier_14": 0.45,
+        "tier_15": 0.5,
+        "tier_16": 0.6,
+        "tier_17": 0.7,
+        "tier_18": 0.8
+      },
+      "unit": "mg/kg",
+      "output": false,
+      "explain": "Look up the glimmer multiplier (mg per kg) for the selected whimsy tier"
+    },
+    {
+      "id": "glimmerDoseMg",
+      "label": "Glimmer dose",
+      "type": "expression",
+      "expression": "whimsyMultiplier * recipientWeight",
+      "unit": "mg",
+      "output": true,
+      "round": { "mode": "halfUp", "decimals": 2 },
+      "explain": "Glimmer dose (mg) = whimsy multiplier × recipient weight"
+    },
+    {
+      "id": "cordialMl",
+      "label": "Cordial to measure",
+      "type": "expression",
+      "expression": "glimmerDoseMg / (effectiveGlimmer * (1 - moonlightLoss))",
+      "unit": "mL",
+      "output": true,
+      "round": { "mode": "halfUp", "increment": 0.05 },
+      "explain": "Cordial (mL) = glimmer dose ÷ (effective glimmer × (1 − moonlight loss)). Rounded to the nearest 0.05 mL, the finest graduation on a Guild dropper."
+    }
+  ],
+  "constraints": [
+    {
+      "id": "glimmerCeiling",
+      "type": "range",
+      "ref": "glimmerDoseMg",
+      "max": "maxGlimmerMg",
+      "severity": "hardStop",
+      "message": "Calculated glimmer exceeds the 40 mg Guild ceiling. Do not pour. Consult your supervising cordialmancer."
+    },
+    {
+      "id": "thimbleWarning",
+      "type": "compare",
+      "left": "cordialMl",
+      "operator": "<=",
+      "right": "thimbleMl",
+      "severity": "warning",
+      "message": "Cordial volume exceeds one ceremonial thimble (15 mL). Serve in two thimbles and keep the recipient away from open windows during a full moon."
+    }
+  ],
+  "summaryTemplate": [
+    "Protocol: {{_protocolName}} v{{_protocolVersion}}",
+    "Hash: {{_protocolHash}}",
+    "──────────────────────────────────",
+    "Recipient weight: {{recipientWeight}}",
+    "Dusk-pulp potency: {{duskPulpPotency}}",
+    "Glimmer potency: {{glimmerPotency}}",
+    "Whimsy tier: {{whimsyTier}}",
+    "",
+    "Effective glimmer: {{effectiveGlimmer}}",
+    "Glimmer dose: {{glimmerDoseMg}}",
+    "Cordial to measure: {{cordialMl}}",
+    "──────────────────────────────────",
+    "{{_timestamp}}",
+    "Session: {{_sessionId}}"
+  ]
+}

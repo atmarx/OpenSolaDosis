@@ -1,0 +1,23 @@
+{
+  "id": "boundary-at-max",
+  "protocolRef": "moonberry-cordial-oral@1.0.0",
+  "description": "100 kg, Tier 13 Harvest Moon (0.4×), dusk-pulp 4.0, glimmer 1.5. Dose: 0.4 × 100 = 40 mg exactly (unrounded), equal to the 40 mg ceiling → passes (max is inclusive). Cordial: 40 / 3.84 = 10.41666… mL; / 0.05 = 208.33… → 208 × 0.05 = 10.40 mL.",
+  "gates": {
+    "notMoonstruck": true,
+    "matchesOrder": "MOONBERRY CORDIAL"
+  },
+  "inputs": {
+    "recipientWeight": { "value": 100, "unit": "kg" },
+    "duskPulpPotency": { "value": 4.0, "unit": "mg/mL" },
+    "glimmerPotency": { "value": 1.5, "unit": "mg/mL" },
+    "whimsyTier": { "value": "tier_13" }
+  },
+  "expect": {
+    "outputs": {
+      "glimmerDoseMg": 40,
+      "cordialMl": 10.4
+    },
+    "warnings": [],
+    "hardStops": []
+  }
+}
