@@ -120,9 +120,28 @@ export class ParseError extends Error {
 
 // ─── Recursive Descent Parser ────────────────────────────────
 
+/**
+ * Nesting limit for parentheses and unary operators.  Real protocol
+ * expressions nest a handful of levels; this keeps a pathological one from
+ * blowing the JS stack (the evaluator and renderer recurse the same depth).
+ */
+export const MAX_NESTING = 64;
+
 export function parse(input: string): ASTNode {
   const tokens = tokenize(input);
   let pos = 0;
+  let depth = 0;
+
+  function nest<T>(fn: () => T): T {
+    if (++depth > MAX_NESTING) {
+      throw new ParseError(`Expression nests deeper than ${MAX_NESTING} levels`, current().pos, input);
+    }
+    try {
+      return fn();
+    } finally {
+      depth--;
+    }
+  }
 
   function current(): Token {
     return tokens[pos];
@@ -146,7 +165,7 @@ export function parse(input: string): ASTNode {
 
   // Expression = BooleanOr
   function parseExpression(): ASTNode {
-    return parseBooleanOr();
+    return nest(parseBooleanOr);
   }
 
   // BooleanOr = BooleanAnd ( "||" BooleanAnd )*
@@ -225,12 +244,12 @@ export function parse(input: string): ASTNode {
     const tok = current();
     if (tok.type === "operator" && tok.value === "!") {
       advance();
-      const operand = parseUnary();
+      const operand = nest(parseUnary);
       return { type: "unary", operator: "!", operand };
     }
     if (tok.type === "operator" && tok.value === "-") {
       advance();
-      const operand = parseUnary();
+      const operand = nest(parseUnary);
       return { type: "unary", operator: "-", operand };
     }
     return parsePrimary();

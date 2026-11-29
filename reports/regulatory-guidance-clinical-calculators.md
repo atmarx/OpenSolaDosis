@@ -67,7 +67,7 @@ The argument is conditional.  All four of these have to hold:
 
 Fail any one and the four-criteria argument is over (§2.5).
 
-OpenSolaDosis enforces part of the third condition.  The schema refuses a protocol without `references` and an `evidenceBasis` unless it declares `demonstration: true`, which stamps "[DEMONSTRATION PROTOCOL — NOT FOR CLINICAL USE]" on every record.  Each step's plain-language `explain` shows in the transcript view.  The references themselves don't show yet, on screen or in the record.  Until they do, only someone who opens the protocol file can review the basis, and we don't think that meets Criterion 4.
+OpenSolaDosis enforces part of the third condition.  The schema refuses a protocol without `references` and an `evidenceBasis` unless it declares `demonstration: true`, which stamps "[DEMONSTRATION PROTOCOL — NOT FOR CLINICAL USE]" on every record.  Each step's plain-language `explain` shows in the transcript view.  The evidence basis and references show on the gate and result screens and travel in every copied record, so the clinician reviewing a dose can see where its numbers come from without opening a JSON file.  Whether a given reference is "well-understood and accepted" is the protocol author's call, and FDA's.
 
 ### 2.3 Simple calculators, and the space between
 
@@ -252,7 +252,7 @@ The safe options are a custom recursive-descent parser (full control, no supply 
 5. **Type the steps.**  The build fails an expression step that can't produce a number and a string comparison against a value that isn't one of the enum's options.
 6. **Generate the transcript inside the evaluator, and make it parse back to the same tree.**  We got this one wrong (§11).  The substituted line now carries parentheses wherever precedence needs them and wraps negative values: `(a + b) * c` prints as `(1 + 2) * 3`.
 
-One gap remains: the parser has no recursion-depth limit.  Protocols are parsed at build time by their authors, so a pathological expression fails a build, not a patient.
+Nesting is capped at 64 levels of parentheses and unary operators, so a pathological expression fails the build instead of the JavaScript stack.
 
 ### 7.5 Code generation is part of the engine
 

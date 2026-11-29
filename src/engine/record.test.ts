@@ -25,6 +25,10 @@ describe("calculation record (#2, #6, #9)", () => {
     expect(text).toMatch(/Checks:\n {2}\[PASS\]/);
   });
   it("prints the full 256-bit hash, not a prefix", () => expect(text).toContain(`Protocol hash: ${grape._hash}`));
+  it("carries the protocol's basis (Criterion 4)", () => {
+    expect(text).toContain("Basis:\n  This is a demonstration protocol.");
+    expect(text).toContain("  - The Grape Juice Dosing Handbook, 3rd Edition (fictional)");
+  });
   it("labels demonstration protocols", () => expect(text).toContain("DEMONSTRATION PROTOCOL — NOT FOR CLINICAL USE"));
 
   it("withholds outputs on a hard stop but keeps the work", () => {

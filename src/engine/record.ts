@@ -129,6 +129,13 @@ export function buildRecord(protocol: Protocol, result: RunResult): string {
     }
   }
 
+  const { evidenceBasis, references = [] } = protocol.metadata;
+  if (evidenceBasis || references.length > 0) {
+    lines.push("Basis:");
+    if (evidenceBasis) lines.push(`  ${evidenceBasis}`);
+    for (const r of references) lines.push(`  - ${r}`);
+  }
+
   lines.push(RULE);
   lines.push(`Protocol: ${result.protocolId}@${result.protocolVersion}`);
   lines.push(`Protocol hash: ${result.protocolHash}`);

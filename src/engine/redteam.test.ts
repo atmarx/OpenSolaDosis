@@ -7,7 +7,7 @@
 import { describe, it, expect } from "vitest";
 import Decimal from "./decimal";
 import { run, type FieldInput } from "./runner";
-import { parse } from "./parser";
+import { parse, MAX_NESTING } from "./parser";
 import { evaluate } from "./evaluator";
 import { applyRounding } from "./rounding";
 import type { Protocol, Step, Gate, Field, Constraint, Scope } from "./types";
@@ -287,5 +287,13 @@ describe("round 2: rounding sign and text fields", () => {
   it("records the engine version", () => {
     const res = run({ protocol: proto({ fields: [weightField], steps: [doseStep] }), protocolHash: H, gates: {}, fields: { weight: { value: 70, unit: "kg" } } });
     expect(res.engineVersion).toMatch(/^\d+\.\d+\.\d+$/);
+  });
+});
+
+describe("parser nesting limit", () => {
+  it("accepts ordinary nesting and refuses pathological nesting", () => {
+    expect(() => parse("(".repeat(20) + "1" + ")".repeat(20))).not.toThrow();
+    expect(() => parse("(".repeat(5000) + "1" + ")".repeat(5000))).toThrow(new RegExp(`deeper than ${MAX_NESTING}`));
+    expect(() => parse("-".repeat(5000) + "1")).toThrow(/deeper than/);
   });
 });

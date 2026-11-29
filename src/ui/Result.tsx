@@ -1,3 +1,4 @@
+import { ProtocolBasis } from "./ProtocolBasis";
 import { useState, useMemo } from "preact/hooks";
 import Decimal, { display } from "../engine/decimal";
 import { buildRecord, isWithheld } from "../engine/record";
@@ -106,6 +107,8 @@ export function Result({ protocol, result, onNewCalculation, onStartOver }: Prop
           </div>
         </div>
       )}
+
+      <ProtocolBasis protocol={protocol} />
 
       {/* Summary */}
       <p class={shared.sectionTitle}>Summary</p>

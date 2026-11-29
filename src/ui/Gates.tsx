@@ -1,3 +1,4 @@
+import { ProtocolBasis } from "./ProtocolBasis";
 import { useState, useMemo } from "preact/hooks";
 import type { ValidatedProtocol, Field } from "../engine/types";
 import { toDecimal } from "../engine/decimal";
@@ -86,6 +87,7 @@ export function Gates({ protocol, onPass, onBack }: Props) {
 
   return (
     <div>
+      <ProtocolBasis protocol={protocol} />
       <p class={shared.sectionTitle}>Safety Gates</p>
 
       {protocol.gates.map((gate, i) => (
