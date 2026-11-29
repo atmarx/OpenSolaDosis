@@ -68,6 +68,13 @@ describe("validateSemantics, round 2", () => {
     expect(check(p)).toThrow(/can't produce a number/);
   });
 
+  it("catches a lookup that reads a later step", () => {
+    const p = base();
+    p.fields.push({ id: "tier", label: "Tier", type: "enum", options: [{ value: "a", label: "A" }], required: true });
+    p.steps.unshift({ id: "m", label: "m", type: "lookup", ref: "dose", table: { a: 1 }, output: false, explain: "" });
+    expect(check(p)).toThrow(/Lookup step 'm' references 'dose'/);
+  });
+
   it("catches a summaryTemplate typo", () => {
     const p = base();
     p.summaryTemplate = ["Dose: {{dsoe}}"];

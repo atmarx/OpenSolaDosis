@@ -132,7 +132,7 @@ export function run(input: RunInput): RunResult {
       const entry = executeStep(step, scope);
       transcript.push(entry);
 
-      // The scope always gets the unrounded value for subsequent steps (USP <1160>)
+      // The scope always gets the unrounded value for subsequent steps
       // The unrounded value is already in scope from executeStep
 
       if (step.output) {
@@ -395,7 +395,7 @@ function executeStep(step: Step, scope: Scope): TranscriptEntry {
       );
     }
 
-    // Add unrounded value to scope (USP <1160>)
+    // Add unrounded value to scope; rounding applies to outputs only
     scope.set(step.id, value);
 
     const entry: TranscriptEntry = {
@@ -449,7 +449,7 @@ function executeStep(step: Step, scope: Scope): TranscriptEntry {
 
   if (step.round && branchValue instanceof Decimal) {
     const rounded = applyRounding(branchValue, step.round);
-    entry.rounded = rounded.toString();
+    entry.rounded = display(rounded);
     entry.roundingSpec = step.round;
   }
 

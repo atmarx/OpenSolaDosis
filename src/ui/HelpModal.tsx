@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "preact/hooks";
+import meta from "../../meta.json";
 import styles from "./HelpModal.module.css";
 
 interface Props {
@@ -53,6 +54,11 @@ export function HelpModal({ open, onClose }: Props) {
               constraints. Protocols are compiled into the app at build time and cannot be modified at
               runtime.
             </p>
+            {meta.notice && (
+              <p>
+                <strong>{meta.notice}</strong>
+              </p>
+            )}
           </section>
 
           <hr class={styles.hr} />
@@ -61,32 +67,40 @@ export function HelpModal({ open, onClose }: Props) {
             <h3>The Four Screens</h3>
 
             <h4>1. Protocol Picker</h4>
-            <p>Select the protocol for your calculation. Each card shows the name, route,
-              description, and jurisdiction tags.</p>
+            <p>Select the protocol for your calculation. Each card shows the name, route, version,
+              jurisdiction tags, and description.  The app re-checks each protocol's hash in your
+              browser and refuses one that doesn't match its build.  On plain HTTP it can't check,
+              and the card says <strong>unverified</strong>.</p>
 
             <h4>2. Safety Gates</h4>
             <p>Before any calculation can happen, you must pass the protocol's safety gates:</p>
             <ul>
-              <li><strong>Checkbox</strong> — confirm a yes/no condition. Check the box to pass.</li>
+              <li><strong>Yes/No</strong> — answer the statement literally.  Some gates pass on No.</li>
               <li><strong>Attestation</strong> — type an exact phrase to confirm. Case-sensitive.</li>
-              <li><strong>Number check</strong> — enter a numeric value that must satisfy a condition.</li>
+              <li><strong>Number check</strong> — enter a value, in the unit shown, that must satisfy a
+                condition.  It's re-checked against the value you finally calculate with.</li>
             </ul>
             <p>Gates marked as blockers must all pass before you can proceed.</p>
 
             <h4>3. Calculator</h4>
-            <p>Enter the values required by the protocol. Field types include number, integer,
-              boolean, enum, and string. If a field supports multiple units (e.g., kg or lb), use the
-              unit dropdown — the engine converts automatically.</p>
+            <p>Enter the values required by the protocol.  Type numbers as plain decimals with a
+              period (<code>70.5</code>) — commas and exponents are refused.  If a field supports
+              multiple units (e.g., kg or lb), use the unit dropdown — the engine converts exactly and
+              records the conversion.  Limits are checked when you click Calculate.</p>
 
             <h4>4. Results</h4>
-            <p>The result screen shows a copy-ready summary, warnings, hard stops, constraint check
+            <p>The result screen shows the calculation record, warnings, hard stops, constraint check
               details, and a full calculation transcript.</p>
             <ul>
-              <li><strong>Copy Summary</strong> — copies the summary to your clipboard</li>
+              <li><strong>Copy Record</strong> — copies the full record: gates, unit conversions,
+                every step with substituted values and rounding, checks, protocol hash, engine
+                version, and record ID</li>
               <li><strong>Export JSON</strong> — downloads the full result as a JSON file</li>
-              <li><strong>New Calculation</strong> — reuse the same protocol and gates</li>
+              <li><strong>New Calculation</strong> — back to the gates for the same protocol; every
+                gate is asked again</li>
               <li><strong>Change Protocol</strong> — return to the protocol picker</li>
             </ul>
+            <p>Copy, print, and export put what you entered outside this tab.</p>
           </section>
 
           <hr class={styles.hr} />
@@ -122,10 +136,12 @@ export function HelpModal({ open, onClose }: Props) {
 
           <section>
             <h3>Warnings and Hard Stops</h3>
-            <p><strong>Warnings</strong> (amber banner) — a caution threshold was exceeded. The
-              summary can still be copied. Use clinical judgment.</p>
-            <p><strong>Hard stops</strong> (red banner) — a safety maximum was exceeded. Copy is
-              disabled. Do not use the calculated values.</p>
+            <p><strong>Warnings</strong> (amber banner) — a caution threshold was crossed. The
+              record copies normally. Use clinical judgment.</p>
+            <p><strong>Hard stops</strong> (red banner) — a safety limit was crossed. Do not use the
+              calculated values.  The outputs are withheld in the record; the work stays visible.
+              The button reads <strong>Copy Hard-Stop Record</strong> and copies the record of the
+              refusal.</p>
           </section>
 
           <hr class={styles.hr} />
@@ -135,8 +151,9 @@ export function HelpModal({ open, onClose }: Props) {
             <p>The transcript is the audit trail. It shows every formula, substituted value,
               computed result, rounding decision, and branch taken. A clinician reading only the
               transcript should be able to independently verify the calculation.</p>
-            <p>The engine follows USP &lt;1160&gt; principles: intermediate calculations use full
-              decimal precision, and rounding is applied only to final output values.</p>
+            <p>Unrounded intermediates, rounding only on final output: intermediate calculations
+              use full decimal precision, and only output values are rounded, as the protocol
+              specifies.  Limits are checked against the rounded output.</p>
           </section>
 
           <hr class={styles.hr} />

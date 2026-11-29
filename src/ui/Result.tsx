@@ -50,8 +50,10 @@ export function Result({ protocol, result, onNewCalculation, onStartOver }: Prop
       ...result,
       withheld: hasHardStops,
       record: summaryText,
+      // Same rule as the record: on a hard stop the outputs are withheld;
+      // the work (transcript, checks) stays so the refusal is documented.
       outputs: Object.fromEntries(
-        Object.entries(result.outputs).map(([k, v]) => [k, formatScopeValue(v)])
+        Object.entries(result.outputs).map(([k, v]) => [k, hasHardStops ? "WITHHELD (hard stop)" : formatScopeValue(v)])
       ),
       intermediates: Object.fromEntries(
         Object.entries(result.intermediates).map(([k, v]) => [k, formatScopeValue(v)])
@@ -77,10 +79,14 @@ export function Result({ protocol, result, onNewCalculation, onStartOver }: Prop
             <circle cx="8" cy="11" r="0.75" fill="currentColor" />
           </svg>
           <div class={shared.warningText}>
-            {result.constraintResults
-              .filter((c) => !c.passed && c.severity === "warning")
-              .map((c) => c.message)
-              .join(" ")}
+            {[
+              ...result.gateResults
+                .filter((g) => !g.passed && !g.blocker)
+                .map((g) => protocol.gates.find((x) => x.id === g.gateId)?.failMessage ?? g.gateId),
+              ...result.constraintResults
+                .filter((c) => !c.passed && c.severity === "warning")
+                .map((c) => c.message),
+            ].join(" ")}
           </div>
         </div>
       )}

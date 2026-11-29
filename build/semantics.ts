@@ -253,6 +253,13 @@ function validateStepReferences(
   // Every identifier in every branch must already be in scope: constants,
   // fields, or an earlier step.  Both branches of a conditional are checked,
   // so a typo in the branch nobody exercised still fails the build.
+  if (step.type === "lookup") {
+    if (step.ref === step.id) errors.push(`Lookup step '${step.id}' references itself`);
+    else if (!available.has(step.ref)) {
+      errors.push(`Lookup step '${step.id}' references '${step.ref}', which is not a constant, field, or earlier step`);
+    }
+    return;
+  }
   const sources: [string, string][] = [];
   if (step.type === "expression") sources.push(["expression", step.expression]);
   if (step.type === "conditional") {

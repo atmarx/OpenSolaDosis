@@ -1,5 +1,7 @@
 # Open Sola Dosis — Build-Ready Specification
 
+> **Historical document.**  This is the spec the engine was built from.  The November 2026 red-team rounds changed a lot of detail (units, rounding, strict schemas, gate semantics, the calculation record, build checks).  Where this file and the code disagree, the code and [docs/dev-guide.md](docs/dev-guide.md) win.  The engine's rounding rule is our design choice, not a USP <1160> requirement; see [the regulatory guidance](reports/regulatory-guidance-clinical-calculators.md).
+
 A stateless, protocol-driven clinical calculation engine compiled as a static single-page application. Protocols are declarative JSON data validated at build time and interpreted at runtime by a deterministic expression evaluator. The application stores no data, produces auditable transcripts, and is substance-agnostic by design.
 
 **Version:** 0.1.0-draft

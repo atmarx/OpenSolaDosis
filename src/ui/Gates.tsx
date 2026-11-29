@@ -139,12 +139,12 @@ export function Gates({ protocol, onPass, onBack }: Props) {
             if (!field) return null;
             return (
               <input
-                type="number"
+                type="text"
+                inputMode="decimal"
+                autocomplete="off"
                 class={shared.input}
                 placeholder={`${field.label} (${gate.unit})`}
                 value={fieldValues[field.id] || ""}
-                min={(field as { min?: number }).min}
-                max={(field as { max?: number }).max}
                 onInput={(e) => {
                   setFieldValues((s) => ({
                     ...s,

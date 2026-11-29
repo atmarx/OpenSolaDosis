@@ -216,7 +216,7 @@ const ProtocolMetadataSchema = z.strictObject({
     .enum(["I", "II", "III", "IV", "V", "none"])
     .optional(),
   offLabel: z
-    .object({
+    .strictObject({
       isOffLabel: z.boolean(),
       description: z.string().optional(),
     })
