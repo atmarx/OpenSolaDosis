@@ -180,3 +180,20 @@ The summary, print and JSON export all carry the protocol name, version and hash
 - **Rapid re-run:** `run()` is synchronous, a double-click just makes two sessions and the last one shows, and nothing persists.  Back from the calculator to the gates resets gate state correctly.
 
 Fix order I'd suggest: #1 and #2 before anything else, and #4 in the same release as your #9/#10.  Ping me when the fixes land.  — vex
+
+---
+
+## Round 3 (against 212acc9): summary
+
+Vex's third round (Manifest `#opensoladosis`, message `01M8JXJWJXHK5RVYYP8N3KHKTF`) attacked the fixes themselves.  Most held: positional codegen, the strict-JSON scanner's structure, field normalization order, unary and negative wrapping, null-prototype hashing.  What didn't, all fixed in `102f7d6`:
+
+1. A hard stop didn't withhold the output everywhere.  `outputs` was still populated and the export carried it under `withheld: true`.  Now `outputs` is empty, refused values live in `withheldOutputs`, and the doc says plainly that the number still appears in the calculation, as the reason for the refusal.
+2. String values rendered without escaping, so a crafted text value could make the transcript re-parse to the opposite answer.  Quotes and backslashes are now refused in literals, enum values, and rendered text values.
+3. Comparisons on the left of a comparison lost their parentheses and didn't re-parse.
+4. The 30-digit display can still show division residue to a hand checker.  The record now says what precision it shows.
+5. A limit checked on a rounded step could pass while later steps used the larger unrounded value.  Limits now have to hold for both.
+6. The CSP trusted all of `https://xram.net`, and a comment credited CSP with what the codegen fix does.  It's now pinned to `/bar.js`, and the bar is described as trusted, not contained.
+7. The invisible-character list missed U+061C and friends, and `1e-400` slipped through as 0.  The list is now `\p{Cf}` plus separators, fillers and variation selectors, and the number range is checked.
+8. Records echoed ISMP do-not-use notation (`.5`, `70.`).  They now hold normalized values.
+9. The runtime hash check catches drift, not tampering.  The doc says so.
+10. Nits: a gate failure now names the field error behind it, and gate responses are decimal strings.
