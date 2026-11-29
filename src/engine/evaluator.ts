@@ -1,4 +1,4 @@
-import Decimal from "decimal.js";
+import Decimal, { display } from "./decimal";
 import type { ASTNode, Scope, ScopeValue } from "./types";
 
 // ─── Evaluation Error ─────────────────────────────────────────
@@ -23,7 +23,7 @@ function typeOf(v: ScopeValue): "number" | "boolean" | "string" {
 }
 
 function formatValue(v: ScopeValue): string {
-  if (v instanceof Decimal) return v.toString();
+  if (v instanceof Decimal) return display(v);
   if (typeof v === "boolean") return v.toString();
   return `"${v}"`;
 }
@@ -35,39 +35,62 @@ export interface EvalResult {
   substituted: string;
 }
 
-export function evaluate(ast: ASTNode, scope: Scope): EvalResult {
-  return evalNode(ast, scope);
+// ─── Substitution Rendering ───────────────────────────────────
+//
+// The substituted line is the thing a second checker redoes by hand, so it
+// must parse back to the same tree.  Each rendered fragment carries the
+// binding strength of its outermost operator; a child gets parentheses
+// whenever it binds looser than its parent needs.  Right operands of the
+// same precedence are wrapped too, so `a - (b - c)` and `a / (b * c)`
+// keep their grouping, and negative values are wrapped wherever they'd sit
+// next to an operator (`5 - (-3)`, not `5 - -3`).
+
+const PREC_ATOM = 7;
+const PREC_UNARY = 6;
+
+const BINARY_PREC: Record<string, number> = {
+  "||": 1,
+  "&&": 2,
+  "==": 3, "!=": 3, "<": 3, ">": 3, "<=": 3, ">=": 3,
+  "+": 4, "-": 4,
+  "*": 5, "/": 5,
+};
+
+interface Rendered extends EvalResult {
+  prec: number;
 }
 
-function evalNode(node: ASTNode, scope: Scope): EvalResult {
+function wrap(r: Rendered, needAbove: number): string {
+  return r.prec > needAbove ? r.substituted : `(${r.substituted})`;
+}
+
+function leaf(value: ScopeValue, text: string): Rendered {
+  const negative = value instanceof Decimal && value.isNegative() && !value.isZero();
+  return { value, substituted: text, prec: negative ? PREC_UNARY : PREC_ATOM };
+}
+
+export function evaluate(ast: ASTNode, scope: Scope): EvalResult {
+  const { value, substituted } = evalNode(ast, scope);
+  return { value, substituted };
+}
+
+function evalNode(node: ASTNode, scope: Scope): Rendered {
   switch (node.type) {
     case "number":
-      return {
-        value: new Decimal(node.value),
-        substituted: node.value,
-      };
+      return leaf(new Decimal(node.value), node.value);
 
     case "boolean":
-      return {
-        value: node.value,
-        substituted: node.value.toString(),
-      };
+      return leaf(node.value, node.value.toString());
 
     case "string":
-      return {
-        value: node.value,
-        substituted: `"${node.value}"`,
-      };
+      return leaf(node.value, `"${node.value}"`);
 
     case "identifier": {
       const value = scope.get(node.name);
       if (value === undefined) {
         throw new EvalError(`Unknown variable '${node.name}'`);
       }
-      return {
-        value,
-        substituted: formatValue(value),
-      };
+      return leaf(value, formatValue(value));
     }
 
     case "unary":
@@ -81,7 +104,7 @@ function evalNode(node: ASTNode, scope: Scope): EvalResult {
 function evalUnary(
   node: Extract<ASTNode, { type: "unary" }>,
   scope: Scope
-): EvalResult {
+): Rendered {
   const operand = evalNode(node.operand, scope);
 
   if (node.operator === "!") {
@@ -92,7 +115,8 @@ function evalUnary(
     }
     return {
       value: !operand.value,
-      substituted: `!${operand.substituted}`,
+      substituted: `!${wrap(operand, PREC_UNARY)}`,
+      prec: PREC_UNARY,
     };
   }
 
@@ -104,17 +128,24 @@ function evalUnary(
   }
   return {
     value: operand.value.neg(),
-    substituted: `-${operand.substituted}`,
+    substituted: `-${wrap(operand, PREC_UNARY)}`,
+    prec: PREC_UNARY,
   };
 }
 
 function evalBinary(
   node: Extract<ASTNode, { type: "binary" }>,
   scope: Scope
-): EvalResult {
+): Rendered {
   const left = evalNode(node.left, scope);
   const right = evalNode(node.right, scope);
   const op = node.operator;
+  const prec = BINARY_PREC[op];
+  // Left-associative: the left child may share our precedence, the right may
+  // not.  Negative leaves (prec UNARY) are wrapped on the right side only.
+  const leftText = wrap(left, prec - 1);
+  const rightText = right.prec === PREC_UNARY ? `(${right.substituted})` : wrap(right, prec);
+  const substituted = `${leftText} ${op} ${rightText}`;
 
   // Boolean operators
   if (op === "&&" || op === "||") {
@@ -126,7 +157,8 @@ function evalBinary(
     const result = op === "&&" ? left.value && right.value : left.value || right.value;
     return {
       value: result,
-      substituted: `${left.substituted} ${op} ${right.substituted}`,
+      substituted,
+      prec,
     };
   }
 
@@ -149,7 +181,8 @@ function evalBinary(
 
     return {
       value: op === "==" ? equal : !equal,
-      substituted: `${left.substituted} ${op} ${right.substituted}`,
+      substituted,
+      prec,
     };
   }
 
@@ -179,7 +212,8 @@ function evalBinary(
     }
     return {
       value: result,
-      substituted: `${left.substituted} ${op} ${right.substituted}`,
+      substituted,
+      prec,
     };
   }
 
@@ -214,6 +248,7 @@ function evalBinary(
 
   return {
     value: result,
-    substituted: `${left.substituted} ${op} ${right.substituted}`,
+    substituted,
+    prec,
   };
 }

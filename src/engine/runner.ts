@@ -1,4 +1,4 @@
-import Decimal from "decimal.js";
+import Decimal from "./decimal";
 import type {
   Protocol,
   Step,
@@ -13,11 +13,14 @@ import type {
   GateResult,
   TranscriptEntry,
   ConstraintResult,
+  ConversionEntry,
+  Field,
 } from "./types";
 import { parse } from "./parser";
 import { evaluate, EvalError } from "./evaluator";
 import { applyRounding } from "./rounding";
 import { convert } from "./units";
+import { display, settle, toDecimal } from "./decimal";
 
 // ─── Input Types ──────────────────────────────────────────────
 
@@ -60,102 +63,62 @@ export function run(input: RunInput): RunResult {
   const sessionId = generateUUID();
   const timestamp = new Date().toISOString();
 
-  // 1. Evaluate gates
-  const gateResults = evaluateGates(protocol, gates, fields);
-  const gateFailures = gateResults.filter((g) => !g.passed);
-
-  // Build field inputs record for summary template
+  // 1. Validate and normalize field inputs (range, type, units) — before
+  //    gates, because numberCompare gates read the normalized field value.
   const fieldInputDisplay: Record<string, { value: string; unit?: string }> = {};
+  const conversions: ConversionEntry[] = [];
+  const normalized = new Map<string, ScopeValue>();
+  const fieldErrors: string[] = [];
+
   for (const field of protocol.fields) {
     const fi = fields[field.id];
-    if (fi) {
-      fieldInputDisplay[field.id] = {
-        value: String(fi.value),
-        unit: fi.unit || ((field.type === "number" || field.type === "integer") ? (field as { unit?: string }).unit : undefined),
-      };
+    if (!fi || (typeof fi.value === "string" && fi.value.trim() === "")) {
+      if (field.required) fieldErrors.push(`Missing required field '${field.label}'`);
+      continue;
+    }
+    try {
+      const { value, display: shown, unit, conversion } = normalizeField(field, fi);
+      normalized.set(field.id, value);
+      fieldInputDisplay[field.id] = { value: shown, unit };
+      if (conversion) conversions.push(conversion);
+    } catch (e) {
+      fieldErrors.push(e instanceof Error ? e.message : String(e));
     }
   }
 
-  if (gateFailures.length > 0) {
+  // 2. Evaluate gates.  Only blocker gates stop the run; a failed
+  //    non-blocker gate is carried forward as a warning.
+  const gateResults = evaluateGates(protocol, gates, normalized);
+  const blockingFailures = gateResults.filter((g) => !g.passed && g.blocker);
+  const gateWarnings = gateResults.filter((g) => !g.passed && !g.blocker).map((g) => `gate:${g.gateId}`);
+
+  if (blockingFailures.length > 0) {
     return {
-      sessionId,
-      timestamp,
-      protocolId: protocol.protocolId,
-      protocolVersion: protocol.version,
-      protocolHash,
-      gateResults,
+      ...errorResult(sessionId, timestamp, protocol, protocolHash, gateResults,
+        `Gate failures: ${blockingFailures.map((g) => g.gateId).join(", ")}`),
       fieldInputs: fieldInputDisplay,
-      outputs: {},
-      intermediates: {},
-      transcript: [],
-      constraintResults: [],
-      warnings: [],
-      hardStops: [],
-      error: `Gate failures: ${gateFailures.map((g) => g.gateId).join(", ")}`,
+      conversions,
     };
   }
 
-  // 2. Build scope from constants
+  if (fieldErrors.length > 0) {
+    return {
+      ...errorResult(sessionId, timestamp, protocol, protocolHash, gateResults, fieldErrors.join("; ")),
+      fieldInputs: fieldInputDisplay,
+      conversions,
+    };
+  }
+
+  // 3. Build scope: constants, then normalized fields
   const scope: Scope = new Map();
   for (const [key, constant] of Object.entries(protocol.constants)) {
     if (typeof constant.value === "number") {
-      scope.set(key, new Decimal(String(constant.value)));
+      scope.set(key, toDecimal(constant.value, `Constant '${key}'`));
     } else {
       scope.set(key, constant.value);
     }
   }
-
-  // 3. Process field inputs
-  const conversionTranscript: string[] = [];
-  for (const field of protocol.fields) {
-    const input = fields[field.id];
-    if (!input) {
-      if (field.required) {
-        return errorResult(
-          sessionId,
-          timestamp,
-          protocol,
-          protocolHash,
-          gateResults,
-          `Missing required field '${field.id}'`
-        );
-      }
-      continue;
-    }
-
-    const value = input.value;
-    const enteredUnit = input.unit;
-
-    if (field.type === "number" || field.type === "integer") {
-      const numericField = field;
-      let decimal = new Decimal(String(value));
-
-      // Unit conversion if needed
-      if (
-        enteredUnit &&
-        "unit" in numericField &&
-        numericField.unit &&
-        enteredUnit !== numericField.unit
-      ) {
-        const { converted, factor } = convert(
-          decimal,
-          enteredUnit,
-          numericField.unit
-        );
-        conversionTranscript.push(
-          `${field.label}: ${value} ${enteredUnit} → ${converted.toString()} ${numericField.unit} (×${factor})`
-        );
-        decimal = converted;
-      }
-
-      scope.set(field.id, decimal);
-    } else if (field.type === "boolean") {
-      scope.set(field.id, value as boolean);
-    } else {
-      // enum or string
-      scope.set(field.id, value as string);
-    }
-  }
+  for (const [id, value] of normalized) scope.set(id, value);
 
   // 4. Execute steps
   const transcript: TranscriptEntry[] = [];
@@ -171,10 +134,12 @@ export function run(input: RunInput): RunResult {
       // The unrounded value is already in scope from executeStep
 
       if (step.output) {
-        // Output uses the rounded value if rounding exists
+        // Output is what the user is handed: rounded if a rule exists,
+        // otherwise settled.  Constraints check this same value.
+        const v = scope.get(step.id)!;
         outputSteps[step.id] = entry.rounded
           ? new Decimal(entry.rounded)
-          : scope.get(step.id)!;
+          : v instanceof Decimal ? settle(v) : v;
       } else {
         intermediateSteps[step.id] = scope.get(step.id)!;
       }
@@ -194,11 +159,19 @@ export function run(input: RunInput): RunResult {
     }
   }
 
-  // 5. Evaluate constraints
-  const constraintResults = evaluateConstraints(protocol.constraints, scope);
-  const warnings = constraintResults
-    .filter((c) => !c.passed && c.severity === "warning")
-    .map((c) => c.constraintId);
+  // 5. Evaluate constraints against what's actually handed out: output steps
+  //    use their rounded value, everything else its settled value.  A limit
+  //    of 349.95 must stop a dose that rounds to 350.
+  const checkScope: Scope = new Map();
+  for (const [k, v] of scope) checkScope.set(k, v instanceof Decimal ? settle(v) : v);
+  for (const [k, v] of Object.entries(outputSteps)) checkScope.set(k, v);
+  const constraintResults = evaluateConstraints(protocol.constraints, checkScope);
+  const warnings = [
+    ...gateWarnings,
+    ...constraintResults
+      .filter((c) => !c.passed && c.severity === "warning")
+      .map((c) => c.constraintId),
+  ];
   const hardStops = constraintResults
     .filter((c) => !c.passed && c.severity === "hardStop")
     .map((c) => c.constraintId);
@@ -211,6 +184,7 @@ export function run(input: RunInput): RunResult {
     protocolHash,
     gateResults,
     fieldInputs: fieldInputDisplay,
+    conversions,
     outputs: outputSteps,
     intermediates: intermediateSteps,
     transcript,
@@ -220,60 +194,140 @@ export function run(input: RunInput): RunResult {
   };
 }
 
+// ─── Field Normalization ──────────────────────────────────────
+
+function fieldError(field: Field, msg: string): Error {
+  return new Error(`${field.label}: ${msg}`);
+}
+
+/**
+ * Turn one raw input into its scope value, enforcing everything the
+ * protocol declares about the field: type, allowed units, min/max (in the
+ * canonical unit, after conversion), integer-ness, enum membership and
+ * string length.  Throws with a user-facing message on any violation.
+ */
+function normalizeField(
+  field: Field,
+  input: FieldInput
+): { value: ScopeValue; display: string; unit?: string; conversion?: ConversionEntry } {
+  switch (field.type) {
+    case "number":
+    case "integer": {
+      let d: Decimal;
+      try {
+        d = toDecimal(input.value, "value");
+      } catch {
+        throw fieldError(field, `'${String(input.value)}' is not a valid number`);
+      }
+      const shown = typeof input.value === "string" ? input.value.trim() : String(input.value);
+      const canonical = field.unit;
+      const entered = input.unit ?? canonical;
+      let conversion: ConversionEntry | undefined;
+
+      if (entered !== undefined && entered !== canonical) {
+        const allowed = field.type === "number" ? field.allowedUnits ?? [] : [];
+        if (!canonical) {
+          throw fieldError(field, `takes no unit, got '${entered}'`);
+        }
+        if (!allowed.includes(entered)) {
+          throw fieldError(field, `unit '${entered}' is not allowed (expected ${[canonical, ...allowed.filter((u) => u !== canonical)].filter(Boolean).join(", ")})`);
+        }
+        const { converted, factor } = convert(d, entered, canonical);
+        conversion = {
+          fieldId: field.id,
+          label: field.label,
+          enteredValue: shown,
+          enteredUnit: entered,
+          convertedValue: display(converted),
+          canonicalUnit: canonical,
+          factor,
+        };
+        d = converted;
+      }
+
+      if (field.type === "integer" && !d.isInteger()) {
+        throw fieldError(field, `must be a whole number, got ${shown}`);
+      }
+      const unitLabel = canonical ? ` ${canonical}` : "";
+      if (field.min !== undefined && d.lt(toDecimal(field.min, "min"))) {
+        throw fieldError(field, `${display(d)}${unitLabel} is below the protocol minimum of ${field.min}${unitLabel}`);
+      }
+      if (field.max !== undefined && d.gt(toDecimal(field.max, "max"))) {
+        throw fieldError(field, `${display(d)}${unitLabel} is above the protocol maximum of ${field.max}${unitLabel}`);
+      }
+      return { value: d, display: shown, unit: entered, conversion };
+    }
+
+    case "boolean": {
+      if (typeof input.value !== "boolean") throw fieldError(field, "must be yes or no");
+      return { value: input.value, display: String(input.value) };
+    }
+
+    case "enum": {
+      const v = String(input.value);
+      if (!field.options.some((o) => o.value === v)) {
+        throw fieldError(field, `'${v}' is not one of the protocol's options`);
+      }
+      return { value: v, display: v };
+    }
+
+    case "string": {
+      if (typeof input.value !== "string") throw fieldError(field, "must be text");
+      if (field.maxLength !== undefined && input.value.length > field.maxLength) {
+        throw fieldError(field, `longer than ${field.maxLength} characters`);
+      }
+      return { value: input.value, display: input.value };
+    }
+  }
+}
+
 // ─── Gate Evaluation ──────────────────────────────────────────
+
+function compare(a: Decimal, op: "<" | ">" | "<=" | ">=" | "==" | "!=", b: Decimal): boolean {
+  switch (op) {
+    case "<": return a.lt(b);
+    case ">": return a.gt(b);
+    case "<=": return a.lte(b);
+    case ">=": return a.gte(b);
+    case "==": return a.eq(b);
+    case "!=": return !a.eq(b);
+  }
+}
 
 function evaluateGates(
   protocol: Protocol,
   responses: GateResponse,
-  fields: Record<string, FieldInput>
+  normalized: Map<string, ScopeValue>
 ): GateResult[] {
-  return protocol.gates.map((gate) => {
+  return protocol.gates.map((gate): GateResult => {
     const response = responses[gate.id];
 
     switch (gate.type) {
       case "boolean": {
         const passed = response === gate.expected;
-        return { gateId: gate.id, passed, response: response ?? false };
+        return { gateId: gate.id, passed, blocker: gate.blocker, response: response ?? false };
       }
       case "attestation": {
         const passed = response === gate.expectedText;
-        return { gateId: gate.id, passed, response: response ?? "" };
+        return { gateId: gate.id, passed, blocker: gate.blocker, response: response ?? "" };
       }
       case "numberCompare": {
-        // The gate references a field — get the value from the field inputs
-        const fieldInput = fields[gate.fieldRef];
-        const fieldValue = fieldInput
-          ? new Decimal(String(fieldInput.value))
-          : null;
-        if (!fieldValue) {
-          return { gateId: gate.id, passed: false, response: 0 };
+        // Re-checked against the field as actually entered, converted to the
+        // field's canonical unit (the validator guarantees gate.unit matches
+        // it).  The UI's copy of the gate answer is never trusted.
+        const value = normalized.get(gate.fieldRef);
+        if (!(value instanceof Decimal)) {
+          return { gateId: gate.id, passed: false, blocker: gate.blocker, response: 0,
+            details: `${gate.fieldRef} missing or invalid` };
         }
-        const threshold = new Decimal(String(gate.value));
-        let passed: boolean;
-        switch (gate.operator) {
-          case "<":
-            passed = fieldValue.lt(threshold);
-            break;
-          case ">":
-            passed = fieldValue.gt(threshold);
-            break;
-          case "<=":
-            passed = fieldValue.lte(threshold);
-            break;
-          case ">=":
-            passed = fieldValue.gte(threshold);
-            break;
-          case "==":
-            passed = fieldValue.eq(threshold);
-            break;
-          case "!=":
-            passed = !fieldValue.eq(threshold);
-            break;
-        }
+        const threshold = toDecimal(gate.value, `Gate '${gate.id}' value`);
+        const passed = compare(value, gate.operator, threshold);
         return {
           gateId: gate.id,
           passed,
-          response: fieldInput.value as number,
+          blocker: gate.blocker,
+          response: value.toNumber(),
+          details: `${gate.fieldRef} (${display(value)} ${gate.unit}) ${gate.operator} ${display(threshold)} ${gate.unit} — ${passed ? "pass" : "FAIL"}`,
         };
       }
     }
@@ -290,8 +344,8 @@ function executeStep(step: Step, scope: Scope): TranscriptEntry {
         `Lookup step '${step.id}' references '${step.ref}' which is not in scope`
       );
     }
-    const key = String(refValue);
-    if (!(key in step.table)) {
+    const key = refValue instanceof Decimal ? display(refValue) : String(refValue);
+    if (!Object.prototype.hasOwnProperty.call(step.table, key)) {
       throw new EvalError(
         `Lookup step '${step.id}': key '${key}' not found in table (available: ${Object.keys(step.table).join(", ")})`
       );
@@ -303,8 +357,8 @@ function executeStep(step: Step, scope: Scope): TranscriptEntry {
       stepId: step.id,
       label: step.label,
       expression: `lookup(${step.ref})`,
-      substituted: `${step.ref} = "${key}" → ${result.toString()}`,
-      result: result.toString(),
+      substituted: `${step.ref} = "${key}" → ${display(result)}`,
+      result: display(result),
       explain: step.explain,
     };
   }
@@ -327,13 +381,13 @@ function executeStep(step: Step, scope: Scope): TranscriptEntry {
       label: step.label,
       expression: step.expression,
       substituted,
-      result: value.toString(),
+      result: display(value),
       explain: step.explain,
     };
 
     if (step.round) {
       const rounded = applyRounding(value, step.round);
-      entry.rounded = rounded.toString();
+      entry.rounded = display(rounded);
       entry.roundingSpec = step.round;
     }
 
@@ -366,7 +420,7 @@ function executeStep(step: Step, scope: Scope): TranscriptEntry {
     label: step.label,
     expression: `${step.condition} ? ${branchExpr} : ...`,
     substituted: `${conditionDisplay}, using ${branchTaken}: ${branchSub}`,
-    result: branchValue instanceof Decimal ? branchValue.toString() : String(branchValue),
+    result: branchValue instanceof Decimal ? display(branchValue) : String(branchValue),
     explain: step.explain,
     branchTaken,
   };
@@ -387,8 +441,8 @@ function evaluateBranch(
   if ("value" in branch) {
     const val = branch.value;
     if (typeof val === "number") {
-      const d = new Decimal(String(val));
-      return { value: d, expression: String(val), substituted: String(val) };
+      const d = toDecimal(val, "branch value");
+      return { value: d, expression: String(val), substituted: display(d) };
     }
     if (typeof val === "boolean") {
       return {
@@ -413,7 +467,7 @@ function resolveThreshold(
   scope: Scope
 ): Decimal {
   if (typeof threshold === "number") {
-    return new Decimal(String(threshold));
+    return toDecimal(threshold, "constraint threshold");
   }
   // String reference — look up in scope
   const value = scope.get(threshold);
@@ -475,7 +529,7 @@ function evaluateRangeConstraint(
     const minPassed = refValue.gte(min);
     if (!minPassed) passed = false;
     parts.push(
-      `${constraint.ref} (${refValue}) >= ${typeof constraint.min === "string" ? `${constraint.min} (${min})` : min} — ${minPassed ? "pass" : "FAIL"}`
+      `${constraint.ref} (${display(refValue)}) >= ${typeof constraint.min === "string" ? `${constraint.min} (${display(min)})` : display(min)} — ${minPassed ? "pass" : "FAIL"}`
     );
   }
 
@@ -484,7 +538,7 @@ function evaluateRangeConstraint(
     const maxPassed = refValue.lte(max);
     if (!maxPassed) passed = false;
     parts.push(
-      `${constraint.ref} (${refValue}) <= ${typeof constraint.max === "string" ? `${constraint.max} (${max})` : max} — ${maxPassed ? "pass" : "FAIL"}`
+      `${constraint.ref} (${display(refValue)}) <= ${typeof constraint.max === "string" ? `${constraint.max} (${display(max)})` : display(max)} — ${maxPassed ? "pass" : "FAIL"}`
     );
   }
 
@@ -513,35 +567,14 @@ function evaluateCompareConstraint(
   }
 
   const right = resolveThreshold(constraint.right, scope);
-  let passed: boolean;
-
-  switch (constraint.operator) {
-    case "<":
-      passed = leftValue.lt(right);
-      break;
-    case ">":
-      passed = leftValue.gt(right);
-      break;
-    case "<=":
-      passed = leftValue.lte(right);
-      break;
-    case ">=":
-      passed = leftValue.gte(right);
-      break;
-    case "==":
-      passed = leftValue.eq(right);
-      break;
-    case "!=":
-      passed = !leftValue.eq(right);
-      break;
-  }
+  const passed = compare(leftValue, constraint.operator, right);
 
   return {
     constraintId: constraint.id,
     passed,
     severity: constraint.severity,
     message: constraint.message,
-    details: `${constraint.left} (${leftValue}) ${constraint.operator} ${typeof constraint.right === "string" ? `${constraint.right} (${right})` : right} — ${passed ? "pass" : "FAIL"}`,
+    details: `${constraint.left} (${display(leftValue)}) ${constraint.operator} ${typeof constraint.right === "string" ? `${constraint.right} (${display(right)})` : display(right)} — ${passed ? "pass" : "FAIL"}`,
   };
 }
 
@@ -563,6 +596,7 @@ function errorResult(
     protocolHash,
     gateResults,
     fieldInputs: {},
+    conversions: [],
     outputs: {},
     intermediates: {},
     transcript: [],

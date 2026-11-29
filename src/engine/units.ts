@@ -1,4 +1,4 @@
-import Decimal from "decimal.js";
+import Decimal from "./decimal";
 
 // ─── Unit Conversion Registry ─────────────────────────────────
 // Keys are "fromUnit:toUnit". Values are string-typed factors

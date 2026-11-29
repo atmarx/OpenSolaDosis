@@ -1,4 +1,4 @@
-import Decimal from "decimal.js";
+import Decimal from "./decimal";
 
 // ─── Protocol ─────────────────────────────────────────────────
 
@@ -20,8 +20,11 @@ export interface ProtocolMetadata {
   substanceLabel: string;
   description: string;
   jurisdictionTags: string[];
+  /** Where the numbers come from.  Required (non-empty) unless `demonstration` is true. */
   references?: string[];
   evidenceBasis?: string;
+  /** Fictional protocol for exercising the engine.  Shown with a demo label. */
+  demonstration?: boolean;
   scheduleClass?: "I" | "II" | "III" | "IV" | "V" | "none";
   offLabel?: {
     isOffLabel: boolean;
@@ -296,6 +299,16 @@ export interface TranscriptEntry {
   branchTaken?: "then" | "else";
 }
 
+export interface ConversionEntry {
+  fieldId: string;
+  label: string;
+  enteredValue: string;
+  enteredUnit: string;
+  convertedValue: string;
+  canonicalUnit: string;
+  factor: string;
+}
+
 export interface ConstraintResult {
   constraintId: string;
   passed: boolean;
@@ -314,6 +327,8 @@ export interface RunResult {
   protocolHash: string;
   gateResults: GateResult[];
   fieldInputs: Record<string, { value: string; unit?: string }>;
+  /** Every unit conversion applied to an input, in field order. */
+  conversions: ConversionEntry[];
   outputs: Record<string, ScopeValue>;
   intermediates: Record<string, ScopeValue>;
   transcript: TranscriptEntry[];
@@ -326,7 +341,10 @@ export interface RunResult {
 export interface GateResult {
   gateId: string;
   passed: boolean;
+  blocker: boolean;
   response: boolean | string | number;
+  /** For numberCompare gates: the comparison as evaluated, in the gate's unit. */
+  details?: string;
 }
 
 // ─── Validated Protocol (with build-time hash) ───────────────

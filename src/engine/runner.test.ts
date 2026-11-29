@@ -496,7 +496,7 @@ describe("lookup step", () => {
     expect(toNumber(result.outputs.dose)).toBe(100);
   });
 
-  it("errors on missing lookup key", () => {
+  it("rejects an enum value outside the field's options before lookup", () => {
     const result = run({
       protocol: lookupProtocol,
       protocolHash: testHash,
@@ -507,7 +507,7 @@ describe("lookup step", () => {
       },
     });
 
-    expect(result.error).toContain("key 'ultra' not found in table");
+    expect(result.error).toContain("'ultra' is not one of the protocol's options");
   });
 
   it("generates transcript entry for lookup", () => {

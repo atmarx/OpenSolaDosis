@@ -1,5 +1,5 @@
 import { useState, useMemo } from "preact/hooks";
-import Decimal from "decimal.js";
+import Decimal from "../engine/decimal";
 import type { ValidatedProtocol, RunResult, ScopeValue } from "../engine/types";
 import styles from "./Result.module.css";
 import shared from "./shared.module.css";
