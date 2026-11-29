@@ -82,8 +82,8 @@ steps:
         from_secret: gitea_token
     commands:
       - echo "$GITEA_TOKEN" | docker login -u ${CI_REPO_OWNER} --password-stdin git.dev.xram.net
-      - docker build -t git.dev.xram.net/${CI_REPO}:${CI_COMMIT_TAG} .
-      - docker push git.dev.xram.net/${CI_REPO}:${CI_COMMIT_TAG}
+      - "docker build -t git.dev.xram.net/${CI_REPO}:${CI_COMMIT_TAG} ."
+      - "docker push git.dev.xram.net/${CI_REPO}:${CI_COMMIT_TAG}"
       - docker image prune -f || true
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
