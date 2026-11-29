@@ -88,6 +88,7 @@ export function run(input: RunInput): RunResult {
     }
   }
 
+
   // 2. Evaluate gates.  Only blocker gates stop the run; a failed
   //    non-blocker gate is carried forward as a warning.
   const gateResults = evaluateGates(protocol, gates, normalized);
@@ -97,7 +98,10 @@ export function run(input: RunInput): RunResult {
   if (blockingFailures.length > 0) {
     return {
       ...errorResult(sessionId, timestamp, protocol, protocolHash, gateResults,
-        `Gate failures: ${blockingFailures.map((g) => g.gateId).join(", ")}`),
+        // Name the field problem too, so "Gate failures: ageCheck" isn't
+        // the only clue when the real cause is what was typed.
+        `Gate failures: ${blockingFailures.map((g) => g.gateId).join(", ")}` +
+          (fieldErrors.length > 0 ? ` (${fieldErrors.join("; ")})` : "")),
       fieldInputs: fieldInputDisplay,
       conversions,
     };
@@ -164,10 +168,20 @@ export function run(input: RunInput): RunResult {
   // 5. Evaluate constraints against what's actually handed out: output steps
   //    use their rounded value, everything else its settled value.  A limit
   //    of 349.95 must stop a dose that rounds to 350.
-  const checkScope: Scope = new Map();
-  for (const [k, v] of scope) checkScope.set(k, v instanceof Decimal ? settle(v) : v);
-  for (const [k, v] of Object.entries(outputSteps)) checkScope.set(k, v);
-  const constraintResults = evaluateConstraints(protocol.constraints, checkScope);
+  //    Later steps compute from the unrounded value, so a limit must hold
+  //    for that too: increment rounding can make 52.4 mg read "50" while
+  //    the volume poured carries the full 52.4.  Both must pass.
+  const unroundedScope: Scope = new Map();
+  for (const [k, v] of scope) unroundedScope.set(k, v instanceof Decimal ? settle(v) : v);
+  const roundedScope: Scope = new Map(unroundedScope);
+  for (const [k, v] of Object.entries(outputSteps)) roundedScope.set(k, v);
+  const asHanded = evaluateConstraints(protocol.constraints, roundedScope);
+  const asComputed = evaluateConstraints(protocol.constraints, unroundedScope);
+  const constraintResults = asHanded.map((c, i) => {
+    const u = asComputed[i];
+    if (c.passed && !u.passed) return { ...u, details: `${u.details} (unrounded; rounded value passed)` };
+    return c;
+  });
   const warnings = [
     ...gateWarnings,
     ...constraintResults
@@ -178,10 +192,13 @@ export function run(input: RunInput): RunResult {
     .filter((c) => !c.passed && c.severity === "hardStop")
     .map((c) => c.constraintId);
 
+  // A hard stop withholds the outputs: nothing that reads `outputs` gets a
+  // dose.  The values stay in `withheldOutputs` and in the transcript and
+  // checks, because they are why the run stopped.
+  const withheld = hardStops.length > 0;
+
   return {
-
     engineVersion: ENGINE_VERSION,
-
     sessionId,
     timestamp,
     protocolId: protocol.protocolId,
@@ -190,7 +207,8 @@ export function run(input: RunInput): RunResult {
     gateResults,
     fieldInputs: fieldInputDisplay,
     conversions,
-    outputs: outputSteps,
+    outputs: withheld ? {} : outputSteps,
+    ...(withheld ? { withheldOutputs: outputSteps } : {}),
     intermediates: intermediateSteps,
     transcript,
     constraintResults,
@@ -238,7 +256,10 @@ function normalizeField(
       } catch {
         throw fieldError(field, `'${String(input.value)}' is not a valid number`);
       }
-      const shown = typeof input.value === "string" ? input.value.trim() : String(input.value);
+      // Record the normalized value (0.5, not ".5"; 70, not "70." or
+      // "0070"): ISMP's do-not-use list bans naked leading and trailing
+      // decimal points.
+      const shown = display(d);
       const canonical = field.unit;
       const entered = input.unit ?? canonical;
       let conversion: ConversionEntry | undefined;
@@ -348,7 +369,7 @@ function evaluateGates(
           gateId: gate.id,
           passed,
           blocker: gate.blocker,
-          response: value.toNumber(),
+          response: display(value),
           details: `${gate.fieldRef} (${display(value)} ${gate.unit}) ${gate.operator} ${display(threshold)} ${gate.unit} — ${passed ? "pass" : "FAIL"}`,
         };
       }

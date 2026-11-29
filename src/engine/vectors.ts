@@ -42,8 +42,9 @@ export function checkVector(protocol: Protocol, vector: TestVector): string[] {
     return problems;
   }
 
+  const outs = result.withheldOutputs ?? result.outputs;
   for (const [k, v] of Object.entries(exp.outputs ?? {})) {
-    if (!same(result.outputs[k], v)) problems.push(`output.${k}: expected ${v}, got ${show(result.outputs[k])}`);
+    if (!same(outs[k], v)) problems.push(`output.${k}: expected ${v}, got ${show(outs[k])}`);
   }
   for (const [k, v] of Object.entries(exp.intermediates ?? {})) {
     if (!same(result.intermediates[k], v)) problems.push(`intermediate.${k}: expected ${v}, got ${show(result.intermediates[k])}`);

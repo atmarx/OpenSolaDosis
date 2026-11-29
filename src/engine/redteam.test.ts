@@ -216,7 +216,8 @@ describe("#9 constraints use the rounded output", () => {
     });
     // 87.4875 kg × 4 = 349.95 exactly → rounds to 350
     const res = run({ protocol: p, protocolHash: H, gates: {}, fields: { weight: { value: "87.4875", unit: "kg" } } });
-    expect(res.outputs.dose.toString()).toBe("350");
+    expect(res.outputs).toEqual({});
+    expect(res.withheldOutputs!.dose.toString()).toBe("350");
     expect(res.hardStops).toEqual(["maxVolume"]);
   });
 });
@@ -295,5 +296,71 @@ describe("parser nesting limit", () => {
     expect(() => parse("(".repeat(20) + "1" + ")".repeat(20))).not.toThrow();
     expect(() => parse("(".repeat(5000) + "1" + ")".repeat(5000))).toThrow(new RegExp(`deeper than ${MAX_NESTING}`));
     expect(() => parse("-".repeat(5000) + "1")).toThrow(/deeper than/);
+  });
+});
+
+// ─── Round 3 ──────────────────────────────────────────────────
+
+describe("round 3", () => {
+  const scope3 = new Map<string, Decimal | boolean | string>([["a", new Decimal(1)], ["b", new Decimal(2)], ["c", true]]);
+
+  it("#3 comparisons on the left of a comparison keep their parentheses", () => {
+    for (const expr of ["(a < b) == c", "(a == a) != (b == b)", "!(a < b) == c"]) {
+      const r = evaluate(parse(expr), scope3);
+      expect(() => parse(r.substituted), `${expr} → ${r.substituted}`).not.toThrow();
+      expect(evaluate(parse(r.substituted), new Map()).value, expr).toBe(r.value);
+    }
+  });
+
+  it("#2 a text value with a quote is refused, not printed ambiguously", () => {
+    const s = new Map<string, Decimal | boolean | string>([["allergy", 'x" == "x" || "y']]);
+    expect(() => evaluate(parse('allergy == "none"'), s)).toThrow(/can't be shown faithfully/);
+  });
+
+  it("#2 backslashes in string literals are refused", () => {
+    expect(() => parse('a == "x\\"y"')).toThrow(/Backslash/);
+  });
+
+  it("#1 a hard stop leaves outputs empty and keeps the refused values separately", () => {
+    const p = proto({
+      fields: [weightField],
+      constants: { maxMl: { value: 350 } },
+      steps: [doseStep],
+      constraints: [{ id: "maxVolume", type: "range", ref: "dose", max: "maxMl", severity: "hardStop", message: "Over" }],
+    });
+    const res = run({ protocol: p, protocolHash: H, gates: {}, fields: { weight: { value: 95, unit: "kg" } } });
+    expect(res.outputs).toEqual({});
+    expect(res.withheldOutputs?.dose.toString()).toBe("380");
+  });
+
+  it("#5 a limit must hold for the unrounded value later steps use", () => {
+    const p = proto({
+      fields: [weightField],
+      constants: { maxMg: { value: 50 } },
+      steps: [
+        { id: "dose", label: "Dose", type: "expression", expression: "weight * 1", unit: "mg", output: true, round: { mode: "halfUp", increment: 5 }, explain: "" },
+        { id: "vol", label: "Vol", type: "expression", expression: "dose / 10", unit: "mL", output: true, explain: "" },
+      ],
+      constraints: [{ id: "ceiling", type: "range", ref: "dose", max: "maxMg", severity: "hardStop", message: "Over" }],
+    });
+    const res = run({ protocol: p, protocolHash: H, gates: {}, fields: { weight: { value: "52.4", unit: "kg" } } });
+    expect(res.withheldOutputs?.dose.toString()).toBe("50");
+    expect(res.hardStops).toEqual(["ceiling"]);
+    expect(res.constraintResults[0].details).toMatch(/unrounded/);
+  });
+
+  it("#8 the record holds normalized numbers, not ISMP do-not-use notation", () => {
+    const p = proto({ fields: [{ ...weightField, min: 0 }], steps: [doseStep] });
+    for (const [typed, shown] of [["70.", "70"], ["+70", "70"], ["0070", "70"], [".5", "0.5"]]) {
+      const res = run({ protocol: p, protocolHash: H, gates: {}, fields: { weight: { value: typed, unit: "kg" } } });
+      expect(res.fieldInputs.weight.value, typed).toBe(shown);
+    }
+  });
+
+  it("#10 a bad field behind a gate reports the field as well as the gate", () => {
+    const gate: Gate = { id: "minWeight", label: "≥ 40 kg", type: "numberCompare", fieldRef: "weight", operator: ">=", value: 40, unit: "kg", blocker: true, failMessage: "" };
+    const p = proto({ fields: [weightField], gates: [gate], steps: [doseStep] });
+    const res = run({ protocol: p, protocolHash: H, gates: {}, fields: { weight: { value: "-5", unit: "kg" } } });
+    expect(res.error).toMatch(/^Gate failures: minWeight \(Weight: -5 kg is below the protocol minimum/);
   });
 });

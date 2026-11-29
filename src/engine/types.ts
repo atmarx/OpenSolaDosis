@@ -331,7 +331,10 @@ export interface RunResult {
   fieldInputs: Record<string, { value: string; unit?: string }>;
   /** Every unit conversion applied to an input, in field order. */
   conversions: ConversionEntry[];
+  /** Empty when a hard stop fired; see withheldOutputs. */
   outputs: Record<string, ScopeValue>;
+  /** Present only on a hard stop: the values that were refused. */
+  withheldOutputs?: Record<string, ScopeValue>;
   intermediates: Record<string, ScopeValue>;
   transcript: TranscriptEntry[];
   constraintResults: ConstraintResult[];

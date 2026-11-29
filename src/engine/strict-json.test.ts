@@ -38,3 +38,15 @@ describe("strict JSON pre-flight (#8 duplicate keys)", () => {
     for (const [path, text] of Object.entries(files)) expect(strictJsonIssues(text), path).toEqual([]);
   });
 });
+
+describe("round 3: invisible-character and range gaps", () => {
+  it.each([["ALM", "؜"], ["LSEP", " "], ["Hangul filler", "ㅤ"], ["tag", "\u{E0041}"], ["VS16", "️"], ["CGJ", "͏"], ["MVS", "᠎"]])(
+    "flags %s",
+    (_, ch) => expect(strictJsonIssues(JSON.stringify({ label: `a${ch}b` })).length).toBeGreaterThan(0)
+  );
+  it("flags numbers that underflow or overflow", () => {
+    expect(strictJsonIssues('{"x": 1e-400}')[0].message).toMatch(/outside the range/);
+    expect(strictJsonIssues('{"x": 1e400}')[0].message).toMatch(/outside the range/);
+    expect(strictJsonIssues('{"x": 0.0}')).toEqual([]);
+  });
+});

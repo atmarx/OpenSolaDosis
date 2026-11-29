@@ -51,10 +51,13 @@ export function Result({ protocol, result, onNewCalculation, onStartOver }: Prop
       ...result,
       withheld: hasHardStops,
       record: summaryText,
-      // Same rule as the record: on a hard stop the outputs are withheld;
-      // the work (transcript, checks) stays so the refusal is documented.
+      // On a hard stop `outputs` is empty; the refused values are under
+      // withheldOutputs, and the work stays so the refusal is documented.
       outputs: Object.fromEntries(
-        Object.entries(result.outputs).map(([k, v]) => [k, hasHardStops ? "WITHHELD (hard stop)" : formatScopeValue(v)])
+        Object.entries(result.outputs).map(([k, v]) => [k, formatScopeValue(v)])
+      ),
+      withheldOutputs: result.withheldOutputs && Object.fromEntries(
+        Object.entries(result.withheldOutputs).map(([k, v]) => [k, formatScopeValue(v)])
       ),
       intermediates: Object.fromEntries(
         Object.entries(result.intermediates).map(([k, v]) => [k, formatScopeValue(v)])

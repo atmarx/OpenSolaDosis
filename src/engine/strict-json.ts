@@ -26,8 +26,14 @@ export interface StrictJsonIssue {
 /** Doubles hold 15 significant decimal digits reliably. */
 const MAX_SAFE_SIG_DIGITS = 15;
 
-/** Bidi embeddings/overrides/isolates, zero-width chars, BOM, soft hyphen. */
-export const INVISIBLE_CONTROLS = /[\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF\u00AD]/;
+/**
+ * Invisible or reordering characters: every Unicode format char (\p{Cf}:
+ * bidi marks/overrides/isolates incl. U+061C ALM, zero-width, BOM, soft
+ * hyphen, tag chars), plus line/paragraph separators, Hangul fillers,
+ * Mongolian vowel separator, combining grapheme joiner, variation selectors.
+ */
+export const INVISIBLE_CONTROLS =
+  /[\p{Cf}\u034F\u115F\u1160\u180E\u2028\u2029\u3164\uFFA0\uFE00-\uFE0F\u{E0100}-\u{E01EF}]/u;
 
 function textIssue(s: string): string | undefined {
   if (s !== s.normalize("NFC")) return "is not Unicode NFC-normalized (looks identical, hashes differently)";
@@ -93,6 +99,10 @@ export function strictJsonIssues(text: string): StrictJsonIssue[] {
         line,
         message: `number ${m![0]} has ${digits.length} significant digits; JSON numbers lose precision past ${MAX_SAFE_SIG_DIGITS}`,
       });
+    }
+    const n = Number(m![0]);
+    if (!Number.isFinite(n) || (n === 0 && /[1-9]/.test(m![1] + (m![2] ?? "")))) {
+      issues.push({ line, message: `number ${m![0]} is outside the range a JSON number can hold` });
     }
     i += m![0].length;
   };

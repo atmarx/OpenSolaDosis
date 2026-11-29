@@ -138,7 +138,7 @@ HIPAA attaches to covered entities and business associates and to how they use a
 
 The Security Rule's §164.312(b) is "audit controls": "mechanisms that record and examine activity in information systems that contain or use electronic protected health information."  A tool that keeps nothing has nothing to audit, but the EHR receiving the pasted record does, and the record should give that trail something to hold: protocol, version, hash, engine version, timestamp.  The proposed Security Rule overhaul (NPRM, January 6, 2025) is still a proposal; the latest Unified Agenda lists final action for July 2027.
 
-OpenSolaDosis stores no calculation data (localStorage holds only the theme) and sends nothing.  Its Content-Security-Policy limits connections to its own origin, blocks form submission, and allows scripts only from itself and the one origin serving the public demo's shared bar.  Free-text fields set `autocomplete="off"`.  Under each result it says: "Copy, print and export carry what you entered, though: once it's on the clipboard, in Downloads or in a PDF, it's outside this tab and yours to protect."  It can't stop anyone saving or pasting, and none of this makes it a compliance measure.  If you host it for clinical use, the deployment belongs in your risk analysis.
+OpenSolaDosis stores no calculation data (localStorage holds only the theme) and sends nothing.  Its Content-Security-Policy limits connections and images to its own origin, blocks form submission, and allows exactly one outside script: the shared navigation bar the public demo's web server injects (`https://xram.net/bar.js`).  That bar is trusted, not contained.  Shadow DOM isolates its styles, not its script, and it could read any field on the page.  CSP limits where anything on the page can send data, but it can't stop a top-level navigation.  Free-text fields set `autocomplete="off"`.  Under each result it says: "Copy, print and export carry what you entered, though: once it's on the clipboard, in Downloads or in a PDF, it's outside this tab and yours to protect."  It can't stop anyone saving or pasting, and none of this makes it a compliance measure.  If you host it for clinical use, the deployment belongs in your risk analysis.
 
 ### 4.5 What a calculation record should contain
 
@@ -167,7 +167,7 @@ So no certification criterion asks a calculator for source attributes now.  Reco
 
 ### 5.2 What the hash proves, and what it doesn't
 
-OpenSolaDosis hashes each protocol at build time: SHA-256 over canonical JSON, keys sorted at every depth, no whitespace, array order kept (steps run in order).  A strict JSON pass first refuses duplicate keys, numbers too precise for a double, non-NFC Unicode, bidi and zero-width characters, and `__proto__` keys, so what a reviewer reads is what gets hashed.  The full hash is bundled and printed in every record.  When the app loads, the picker re-hashes every bundled protocol with Web Crypto and refuses any that doesn't match the build.  On plain HTTP, where Web Crypto isn't available, it can't check, and it labels the protocol unverified rather than blocking it.
+OpenSolaDosis hashes each protocol at build time: SHA-256 over canonical JSON, keys sorted at every depth, no whitespace, array order kept (steps run in order).  A strict JSON pass first refuses duplicate keys, numbers too precise for a double, non-NFC Unicode, bidi and zero-width characters, and `__proto__` keys, so what a reviewer reads is what gets hashed.  The full hash is bundled and printed in every record.  When the app loads, the picker re-hashes every bundled protocol with Web Crypto and refuses any that doesn't match the build.  That's a consistency check, not tamper-proofing: the data and its expected hash ship in the same bundle, so anyone who can edit one can edit the other.  What it catches is drift, such as a bad merge or a build step that changes how JSON is loaded.  On plain HTTP, where Web Crypto isn't available, it can't check, and it labels the protocol unverified rather than blocking it.
 
 **What it proves:** the protocol that ran is the file that passed validation and its test vectors.  Hold a copy of the file you reviewed and you can recompute and compare.
 
@@ -209,7 +209,7 @@ OpenSolaDosis defines each unit once, exactly, against a base unit (NIST SP 811)
 
 JavaScript numbers are IEEE 754 doubles: `0.1 + 0.2 === 0.30000000000000004`.  In a dose calculator that tips values at rounding boundaries, breaks equality, and prints "280.00000000000003 mL."  It's rarer than parsing bugs and cheap to rule out, so rule it out.  Use a decimal library (Decimal.js has the rounding modes a dosing tool needs) and construct from strings: `new Decimal('0.1')` is exact, `new Decimal(0.1)` inherits the double's error.  A correction to the previous version: math.js uses Decimal.js only for its BigNumber type; its default is a native double.
 
-OpenSolaDosis works at 40 significant digits and settles to 30 before any value is rounded, compared against a hard stop, or displayed.  Division leaves residue at any finite precision.  At the old default of 20 digits, `10 / 7 * 7` came out 9.9999999999999999998, and "round down for safety" turned an exact 10 into 9.9.
+OpenSolaDosis works at 40 significant digits and settles to 30 before any value is rounded, compared against a hard stop, or displayed.  Division leaves residue at any finite precision.  At the old default of 20 digits, `10 / 7 * 7` came out 9.9999999999999999998, and "round down for safety" turned an exact 10 into 9.9.  The residue doesn't vanish from a hand check, though.  If step one stores `10 / 7` and step two multiplies by 7, the transcript shows `1.42857142857142857142857142857 * 7`, and a checker who redoes that line by hand gets 9.99…9, not 10.  Any finite display has this property.  The record says so in the calculation header ("values shown to 30 significant digits; the engine carries 40"), and a protocol author who wants clean hand checks should order operations so division comes last.
 
 User input never passes through a native float.  Protocol numbers do, since JSON.parse yields doubles, so the old claim that no float touches a clinical value wasn't literally true.  What is true: strict JSON refuses any protocol number past 15 significant digits, which a double reproduces exactly through its shortest string, so every protocol constant reaches Decimal unchanged.  Display never uses exponent notation; no record says `1e-7`.
 
@@ -256,7 +256,7 @@ Nesting is capped at 64 levels of parentheses and unary operators, so a patholog
 
 ### 7.5 Code generation is part of the engine
 
-"Protocols are data, not code" is only true if nothing from a protocol is pasted into code.  Our build used to splice file paths unescaped into a generated TypeScript registry, so a protocol with the right filename could ship JavaScript (§11).  Imports are now positional with JSON-quoted paths.  Protocol ids are lowercase slugs, versions `N.N.N`, every field, step and gate id a plain identifier, and a protocol must sit at `protocols/<id>/v<version>.protocol.json`.  At runtime the CSP's `script-src` is the backstop.
+"Protocols are data, not code" is only true if nothing from a protocol is pasted into code.  Our build used to splice file paths unescaped into a generated TypeScript registry, so a protocol with the right filename could ship JavaScript (§11).  Imports are now positional with JSON-quoted paths.  Protocol ids are lowercase slugs, versions `N.N.N`, every field, step and gate id a plain identifier, and a protocol must sit at `protocols/<id>/v<version>.protocol.json`.  Don't count on CSP as a backstop here: anything bundled into the app is `'self'`, so CSP would have allowed it.  The fix has to be in the build.
 
 ## 8. Validation and testing
 
@@ -335,7 +335,7 @@ Do the expensive work at build time (§8.3) and trust nothing at runtime.  The e
 
 ### 10.5 Refuse out loud
 
-A hard stop opens the record with "HARD STOP — DO NOT ADMINISTER" and replaces each output with "WITHHELD."  The work stays, including the value that tripped the stop, so the refusal itself is reviewable, and the JSON export follows the same rule.  A failed blocking gate means nothing is computed.  Refusing is a clinical act; don't describe a tool that does it as making "no clinical decisions."
+A hard stop opens the record with "HARD STOP — DO NOT ADMINISTER" and replaces each output line with "WITHHELD."  The work stays, including the value that tripped the stop, because that value is why the run stopped.  So the number does appear, in the calculation and in the failed check, labeled as the reason for the refusal and never as the answer.  In the JSON export `outputs` is empty and the refused values sit under `withheldOutputs`, so a system that reads `outputs` and ignores flags gets nothing to give.  The limit has to hold for both the rounded value the user would be handed and the unrounded value later steps compute from.  A failed blocking gate means nothing is computed.  Refusing is a clinical act; don't describe a tool that does it as making "no clinical decisions."
 
 ## 11. What our own red team found
 
@@ -353,7 +353,7 @@ Before publishing this, we asked Vex, an AI red-team agent on our team, to break
 
 **A hard stop was checked against the unrounded value.**  A limit of 349.95 passed a dose the user was handed as 350.  *Fix:* constraints check what the user is handed.
 
-**A protocol filename became JavaScript in the build.**  The registry generator spliced paths into code unescaped.  A valid protocol with a crafted filename shipped a `console.log` into every user's browser, build green, all 136 tests green.  A "data-only" protocol PR could have read every intake field and sent it anywhere.  *Fix:* §7.5, plus a Content-Security-Policy.
+**A protocol filename became JavaScript in the build.**  The registry generator spliced paths into code unescaped.  A valid protocol with a crafted filename shipped a `console.log` into every user's browser, build green, all 136 tests green.  A "data-only" protocol PR could have read every intake field and sent it anywhere.  *Fix:* §7.5.  A Content-Security-Policy wouldn't have caught this, since bundled code is `'self'`.
 
 **"New Calculation" carried the last patient's attestation forward.**  It skipped the gates and reused the previous answers, so "identity verified" and "type GRAPE to confirm this matches the order" applied to whoever came next.  *Fix:* every new calculation asks the gates again.
 

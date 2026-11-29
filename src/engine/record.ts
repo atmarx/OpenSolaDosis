@@ -62,7 +62,7 @@ function defaultHeader(protocol: Protocol, result: RunResult): string[] {
   lines.push("", "Outputs:");
   for (const step of protocol.steps) {
     if (!step.output) continue;
-    const val = result.outputs[step.id];
+    const val = (result.withheldOutputs ?? result.outputs)[step.id];
     if (val === undefined) continue;
     lines.push(withheld
       ? `  ${step.label}: WITHHELD (hard stop)`
@@ -107,7 +107,7 @@ export function buildRecord(protocol: Protocol, result: RunResult): string {
   }
 
   if (result.transcript.length > 0) {
-    lines.push("Calculation:");
+    lines.push("Calculation:  (values shown to 30 significant digits; the engine carries 40)");
     result.transcript.forEach((t, i) => {
       const step = protocol.steps.find((s) => s.id === t.stepId);
       const unit = step?.unit ? ` ${step.unit}` : "";

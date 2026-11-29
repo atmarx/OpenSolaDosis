@@ -24,6 +24,11 @@ function typeOf(v: ScopeValue): "number" | "boolean" | "string" {
 
 function formatValue(v: ScopeValue): string {
   if (v instanceof Decimal) return display(v);
+  if (typeof v === "string" && /["\\]/.test(v)) {
+    // Can't be printed between quotes faithfully; a checker would re-parse
+    // something else.  Refuse rather than show a misleading line.
+    throw new EvalError(`Text value contains '"' or '\\' and can't be shown faithfully in the transcript`);
+  }
   if (typeof v === "boolean") return v.toString();
   return `"${v}"`;
 }
@@ -143,7 +148,9 @@ function evalBinary(
   const prec = BINARY_PREC[op];
   // Left-associative: the left child may share our precedence, the right may
   // not.  Negative leaves (prec UNARY) are wrapped on the right side only.
-  const leftText = wrap(left, prec - 1);
+  // Comparisons don't chain (the grammar has no `a < b == c`), so a
+  // comparison on the left of another comparison needs parentheses too.
+  const leftText = wrap(left, prec === 3 ? prec : prec - 1);
   const rightText = right.prec === PREC_UNARY ? `(${right.substituted})` : wrap(right, prec);
   const substituted = `${leftText} ${op} ${rightText}`;
 

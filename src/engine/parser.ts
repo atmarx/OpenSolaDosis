@@ -52,8 +52,13 @@ export function tokenize(input: string): Token[] {
     if (input[i] === '"') {
       const start = i;
       i++; // skip opening quote
+      // No escapes: a literal can't contain '"' or '\\'.  Enum values and
+      // string inputs are held to the same rule, so what the transcript
+      // prints between quotes is always exactly the value.
       while (i < input.length && input[i] !== '"') {
-        if (input[i] === "\\") i++; // skip escaped character
+        if (input[i] === "\\") {
+          throw new ParseError(`Backslash is not allowed in string literals`, i, input);
+        }
         i++;
       }
       if (i >= input.length) {

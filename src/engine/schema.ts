@@ -54,7 +54,11 @@ const EnumFieldSchema = z.strictObject({
   id: Ident,
   label: z.string(),
   type: z.literal("enum"),
-  options: z.array(z.strictObject({ value: z.string(), label: z.string() })),
+  options: z.array(z.strictObject({
+    // Printed between quotes in transcripts, so no '"' or '\\'.
+    value: z.string().min(1).regex(/^[^"\\]*$/, "enum values can't contain '\"' or '\\'"),
+    label: z.string(),
+  })),
   required: z.boolean(),
   helpText: z.string().optional(),
 });

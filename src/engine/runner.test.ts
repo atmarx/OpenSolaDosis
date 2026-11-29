@@ -83,7 +83,8 @@ describe("grape juice protocol", () => {
     });
 
     expect(result.error).toBeUndefined();
-    expect(toNumber(result.outputs.totalMl)).toBe(400);
+    expect(result.outputs).toEqual({});
+    expect(toNumber(result.withheldOutputs!.totalMl)).toBe(400);
     expect(result.hardStops).toContain("maxVolume");
   });
 
