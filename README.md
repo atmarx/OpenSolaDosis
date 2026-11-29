@@ -81,7 +81,7 @@ npm run build     # validate → typecheck → bundle
 npm run dev       # dev server with hot reload
 ```
 
-Needs Node ^20.19 or ≥22.12 (Vite 8).  The production build emits a static bundle to `dist/` — serve it with any web server.  The `Dockerfile` builds it and serves it from nginx on port 3000; that's the image CI ships.
+Needs Node 26 or newer (current LTS; CI and the Docker build pin `node:26.13.1-alpine`).  The production build emits a static bundle to `dist/` — serve it with any web server.  The `Dockerfile` builds it and serves it from nginx on port 3000; that's the image CI ships.
 
 ## Documentation
 

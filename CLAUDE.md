@@ -5,9 +5,9 @@ Substance-agnostic clinical calculation tool. Compiled static SPA, no backend.
 ## Environment
 
 - Running inside VSCodium flatpak (`com.vscodium.codium`)
-- Flatpak has Node 20.18.2 / npm 10.8.2 — sufficient for Vite/Vitest
-- Host has Node 25.6.1 / npm 11.10.0
-- Use flatpak Node for installs, builds, and tests (files live in the sandbox)
+- **Node ≥26 required** (`engines` in package.json).  CI and the Docker build use `node:26.13.1-alpine` — that's the reference toolchain.
+- Older local Nodes (flatpak 20.x, Debian 20.x) are below the floor.  Run installs, builds, and tests under Node 26 — e.g. `docker run --rm -v "$PWD":/src:ro node:26.13.1-alpine sh -c 'cp -r /src /app && cd /app && rm -rf node_modules && npm ci && npm test && npm run build'`
+- Never use Debian's npm 9.2 for installs — it crashes on this lockfile (arborist `edgesOut`).
 - Use `flatpak-spawn --host` for the Vite dev server so the host browser can reach it
 - npm scripts should account for this: `"dev": "npx vite --host"` run via `flatpak-spawn --host`
 
